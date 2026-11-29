@@ -43,14 +43,14 @@ theorem sumOfBurstsAhead_succ (l : List AperiodicProcess) {i : ℕ} (hi : i < l.
 
 /-- FCFS on batch `l` at the `k`-th tick of job `i`: job `i` is on the CPU with `k` ticks
 done, and the jobs after it wait in order. -/
-def FCFSAllArrivalsAtZeroAt (l : List AperiodicProcess) (i : ℕ) (hi : i < l.length) (k : ℕ)
+def RunningIthProcessAndReadyFollowingProcess (l : List AperiodicProcess) (i : ℕ) (hi : i < l.length) (k : ℕ)
     (s : SchedState) : Prop :=
   s.running = some { l[i] with remaining := l[i].burst - k } ∧ s.ready = l.drop (i + 1)
 
 /-- Step 0: FCFS dispatches the first job of the batch. -/
 theorem fcfs_allArrivalsAtZero_start (l : List AperiodicProcess)
     (h_fresh : ∀ p ∈ l, p.remaining = p.burst) (hl : 0 < l.length) :
-    FCFSAllArrivalsAtZeroAt l 0 hl 0 (runSteps (allArrivalsAtZeroStream l) stepFCFS 0) := by
+    RunningIthProcessAndReadyFollowingProcess l 0 hl 0 (runSteps (allArrivalsAtZeroStream l) stepFCFS 0) := by
   cases l with
   | nil => simp at hl
   | cons p rest =>
@@ -68,8 +68,8 @@ theorem fcfs_allArrivalsAtZero_start (l : List AperiodicProcess)
 
 /-- Before its last tick, FCFS ticks the running job and leaves the queue alone. -/
 theorem fcfs_allArrivalsAtZero_tick (l : List AperiodicProcess) (i : ℕ) (hi : i < l.length) (k : ℕ)
-    (s : SchedState) (h : FCFSAllArrivalsAtZeroAt l i hi k s) (hk : k + 1 < l[i].burst) :
-    FCFSAllArrivalsAtZeroAt l i hi (k + 1) (stepFCFS s) := by
+    (s : SchedState) (h : RunningIthProcessAndReadyFollowingProcess l i hi k s) (hk : k + 1 < l[i].burst) :
+    RunningIthProcessAndReadyFollowingProcess l i hi (k + 1) (stepFCFS s) := by
   obtain ⟨h_run, h_ready⟩ := h
   obtain ⟨h1, h2⟩ := stepNonPreemptive_tick selectFCFS s h_run (by simp; omega)
   refine ⟨?_, by rw [stepFCFS, h2, h_ready]⟩
@@ -80,8 +80,8 @@ theorem fcfs_allArrivalsAtZero_tick (l : List AperiodicProcess) (i : ℕ) (hi : 
 theorem fcfs_allArrivalsAtZero_next (l : List AperiodicProcess)
     (h_fresh : ∀ p ∈ l, p.remaining = p.burst) (i : ℕ) (hi : i < l.length)
     (hi1 : i + 1 < l.length) (s : SchedState)
-    (h : FCFSAllArrivalsAtZeroAt l i hi (l[i].burst - 1) s) :
-    FCFSAllArrivalsAtZeroAt l (i + 1) hi1 0 (stepFCFS s) := by
+    (h : RunningIthProcessAndReadyFollowingProcess l i hi (l[i].burst - 1) s) :
+    RunningIthProcessAndReadyFollowingProcess l (i + 1) hi1 0 (stepFCFS s) := by
   obtain ⟨h_run, h_ready⟩ := h
   rw [List.drop_eq_getElem_cons hi1] at h_ready
   have h_pos := l[i].burst_exceed_zero
@@ -96,7 +96,7 @@ FCFS is `k` ticks into job `i`. -/
 theorem fcfs_allArrivalsAtZero_at (l : List AperiodicProcess)
     (h_fresh : ∀ p ∈ l, p.remaining = p.burst) :
     ∀ (i : ℕ) (hi : i < l.length) (k : ℕ), k < l[i].burst →
-      FCFSAllArrivalsAtZeroAt l i hi k
+      RunningIthProcessAndReadyFollowingProcess l i hi k
         (runSteps (allArrivalsAtZeroStream l) stepFCFS (sumOfBurstsAhead l i + k)) := by
   intro i
   induction i with

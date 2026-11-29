@@ -49,7 +49,13 @@ theorem IsFirstDispatchAt.unique {σ : Schedule} {i t t' : ℕ} (h : IsFirstDisp
 before. -/
 theorem isFirstDispatchAt_iff_ticksBefore_eq_zero (σ : Schedule) (i t : ℕ) :
     IsFirstDispatchAt σ i t ↔ σ t = some i ∧ ticksBefore σ i t = 0 := by
-  refine and_congr_right fun _ => ⟨ticksBefore_eq_zero, fun h t' ht' h_eq => ?_⟩
+  -- want to show:
+  -- (σ t = some i ∧ ∀ t' < t, σ t' ≠ some i) ↔ (σ t = some i ∧ ticksBefore σ i t = 0)
+  apply and_congr_right
+  -- ⊢ σ t = some i → ((∀ (t' : ℕ), t' < t → σ t' ≠ some i) ↔ ticksBefore σ i t = 0)
+  -- strip away ⊢ σ t = some i using refine, use ⟨... , ...⟩ as constructor for ↔
+  refine fun _ => ⟨ticksBefore_eq_zero, ?_⟩
+  refine fun h t' ht' h_eq => ?_
   unfold ticksBefore at h
   rw [List.countP_eq_zero] at h
   exact h t' (List.mem_range.mpr ht') (by simpa using h_eq)
