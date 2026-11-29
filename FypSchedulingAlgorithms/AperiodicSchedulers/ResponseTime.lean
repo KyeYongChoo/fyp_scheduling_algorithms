@@ -17,17 +17,22 @@ every job eventually runs (`Starvation/`).
 1. **`ResponseTimeSpec` -- what is response time?**  `IsFirstDispatchAt σ i t`: schedule `σ`
    puts job `i` on the CPU after step `t`, and never before.  It is stated on schedules, so it
    applies to every scheduler through the schedule its run follows (`scheduleOfRun`,
-   `runSchedule`).  A first dispatch is unique (`IsFirstDispatchAt.unique`); response time
-   counts from the job's arrival (`HasResponseTime`).
+   `runSchedule`).  A job that runs has a first dispatch (`exists_isFirstDispatchAt_le`), and
+   it is unique (`IsFirstDispatchAt.unique`); response time counts from the job's arrival
+   (`HasResponseTime`).
 
-2. **`RRResponseTime` -- Round Robin on a batch.**  Job `i` is first dispatched at step
+2. **`RRResponseTime` -- Round Robin.**  On every well-formed stream, for every quantum,
+   every job has a response time (`rr_exists_arrival_le_isFirstDispatchAt`,
+   `rr_exists_hasResponseTime`).  On a batch, job `i` is first dispatched at step
    `sumOfFirstSlicesAhead quantum l i`, the sum of the first-round slices ahead of it
    (`rr_allArrivalsAtZero_isFirstDispatchAt`), and this step is monotone in the quantum
    (`rr_allArrivalsAtZero_firstDispatch_mono`).
 
-3. **`FCFSResponseTime` -- FCFS on a batch, and RR with a large quantum.**  FCFS first
-   dispatches job `i` at step `sumOfBurstsAhead l i` (`fcfs_allArrivalsAtZero_isFirstDispatchAt`);
-   once the quantum covers every burst, RR first dispatches every job exactly when FCFS does
+3. **`FCFSResponseTime` -- FCFS, and RR with a large quantum.**  On every well-formed stream
+   every job has a response time (`fcfs_exists_arrival_le_isFirstDispatchAt`,
+   `fcfs_exists_hasResponseTime`).  On a batch, FCFS first dispatches job `i` at step
+   `sumOfBurstsAhead l i` (`fcfs_allArrivalsAtZero_isFirstDispatchAt`); once the quantum
+   covers every burst, RR first dispatches every job of a batch exactly when FCFS does
    (`rr_allArrivalsAtZero_isFirstDispatchAt_iff_fcfs_of_large_quantum`).
 
 ## Round Robin's three properties

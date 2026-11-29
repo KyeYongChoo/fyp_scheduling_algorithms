@@ -5,8 +5,9 @@ Authors: Choo Kye Yong
 -/
 import FypSchedulingAlgorithms.AperiodicSchedulers.ResponseTime.RRResponseTime
 import FypSchedulingAlgorithms.AperiodicSchedulers.NonPreemptiveLemmas
+import FypSchedulingAlgorithms.AperiodicSchedulers.Starvation.FCFSStarvationFree
 
-/-! # FCFS response time on a batch, and RR with a large quantum
+/-! # FCFS response time, and RR with a large quantum
 
 On a batch released at time 0, FCFS runs the jobs to completion in queue order, so job `i`
 is first dispatched once every job ahead of it has run its whole burst, at step
@@ -20,6 +21,11 @@ Round Robin's first round serves the same jobs in the same order, each for one s
 a whole burst, and RR first dispatches every job of the batch exactly when FCFS does
 (`rr_allArrivalsAtZero_isFirstDispatchAt_iff_fcfs_of_large_quantum`).  With a smaller
 quantum RR's first dispatch step is no later (`rr_allArrivalsAtZero_firstDispatch_mono`).
+
+On any well-formed stream every job has a response time under FCFS
+(`fcfs_exists_arrival_le_isFirstDispatchAt`, `fcfs_exists_hasResponseTime`): FCFS is
+starvation-free, so the job reaches the CPU, and it never runs before it arrives
+(`fcfs_arrival_le_of_runSchedule_eq_some`).
 -/
 
 namespace ResponseTime
@@ -43,14 +49,15 @@ theorem sumOfBurstsAhead_succ (l : List AperiodicProcess) {i : ℕ} (hi : i < l.
 
 /-- FCFS on batch `l` at the `k`-th tick of job `i`: job `i` is on the CPU with `k` ticks
 done, and the jobs after it wait in order. -/
-def RunningIthProcessAndReadyFollowingProcess (l : List AperiodicProcess) (i : ℕ) (hi : i < l.length) (k : ℕ)
-    (s : SchedState) : Prop :=
+def RunningIthProcessAndReadyFollowingProcess (l : List AperiodicProcess) (i : ℕ)
+    (hi : i < l.length) (k : ℕ) (s : SchedState) : Prop :=
   s.running = some { l[i] with remaining := l[i].burst - k } ∧ s.ready = l.drop (i + 1)
 
 /-- Step 0: FCFS dispatches the first job of the batch. -/
 theorem fcfs_allArrivalsAtZero_start (l : List AperiodicProcess)
     (h_fresh : ∀ p ∈ l, p.remaining = p.burst) (hl : 0 < l.length) :
-    RunningIthProcessAndReadyFollowingProcess l 0 hl 0 (runSteps (allArrivalsAtZeroStream l) stepFCFS 0) := by
+    RunningIthProcessAndReadyFollowingProcess l 0 hl 0
+      (runSteps (allArrivalsAtZeroStream l) stepFCFS 0) := by
   cases l with
   | nil => simp at hl
   | cons p rest =>
@@ -67,8 +74,9 @@ theorem fcfs_allArrivalsAtZero_start (l : List AperiodicProcess)
       simp
 
 /-- Before its last tick, FCFS ticks the running job and leaves the queue alone. -/
-theorem fcfs_allArrivalsAtZero_tick (l : List AperiodicProcess) (i : ℕ) (hi : i < l.length) (k : ℕ)
-    (s : SchedState) (h : RunningIthProcessAndReadyFollowingProcess l i hi k s) (hk : k + 1 < l[i].burst) :
+theorem fcfs_allArrivalsAtZero_tick (l : List AperiodicProcess) (i : ℕ) (hi : i < l.length)
+    (k : ℕ) (s : SchedState) (h : RunningIthProcessAndReadyFollowingProcess l i hi k s)
+    (hk : k + 1 < l[i].burst) :
     RunningIthProcessAndReadyFollowingProcess l i hi (k + 1) (stepFCFS s) := by
   obtain ⟨h_run, h_ready⟩ := h
   obtain ⟨h1, h2⟩ := stepNonPreemptive_tick selectFCFS s h_run (by simp; omega)
@@ -171,6 +179,50 @@ theorem fcfs_allArrivalsAtZero_hasResponseTime {l : List AperiodicProcess}
       (sumOfBurstsAhead l i) :=
   (hasResponseTime_iff_of_arrival_eq_zero _ (h_atZero.1 _ (List.getElem_mem hi)).1 _).mpr
     (fcfs_allArrivalsAtZero_isFirstDispatchAt h_atZero i hi)
+
+/-! ## Every job has a response time, on any well-formed stream -/
+
+/-- **FCFS never runs a job before its arrival.** On a well-formed stream, whenever FCFS's
+schedule puts job `p` of the stream on the CPU, it is no earlier than `p.arrival`: the job on
+the CPU was released by then (`system_provenance`), and on a well-formed stream the job
+released with `p`'s id is `p`, released at `p.arrival`. -/
+theorem fcfs_arrival_le_of_runSchedule_eq_some {arrival_stream : ℕ → List AperiodicProcess}
+    (h_wf : WellFormedStream arrival_stream) {p : AperiodicProcess} {a : ℕ}
+    (hp : p ∈ arrival_stream a) {t : ℕ}
+    (h : runSchedule stepFCFS arrival_stream t = some p.id) : p.arrival ≤ t := by
+  obtain ⟨q, h_run, h_id⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨s, hs, q₀, hq₀, h_id₀⟩ :=
+    (FCFSStarvation.system_provenance arrival_stream t).2.1 q h_run
+  rw [h_wf.arrival_eq_of_id_eq hp hq₀ (h_id₀.trans h_id)]
+  exact hs
+
+/-- **Under FCFS every job is first dispatched, no earlier than its arrival.** On a
+well-formed stream, FCFS first puts each job `p` of the stream on the CPU after some step
+`t ≥ p.arrival`.  The job reaches the CPU because FCFS is starvation-free
+(`arrived_is_ready_or_running`, `ready_eventually_runs`); it cannot get there before it
+arrives (`fcfs_arrival_le_of_runSchedule_eq_some`). -/
+theorem fcfs_exists_arrival_le_isFirstDispatchAt {arrival_stream : ℕ → List AperiodicProcess}
+    (h_wf : WellFormedStream arrival_stream) {p : AperiodicProcess} {a : ℕ}
+    (hp : p ∈ arrival_stream a) :
+    ∃ t, p.arrival ≤ t ∧ IsFirstDispatchAt (runSchedule stepFCFS arrival_stream) p.id t := by
+  obtain ⟨t, h_run⟩ : ∃ t, (runSteps arrival_stream stepFCFS t).running = some p := by
+    rcases FCFSStarvation.arrived_is_ready_or_running arrival_stream a p hp h_wf with
+      ⟨pre, suf, h_split, h_notin⟩ | h_run
+    · obtain ⟨k, h_k⟩ :=
+        FCFSStarvation.ready_eventually_runs arrival_stream p h_wf a pre suf h_split h_notin
+      exact ⟨a + k, h_k⟩
+    · exact ⟨a, h_run⟩
+  exact exists_arrival_le_isFirstDispatchAt_of_eq_some (t := t)
+    (by simp [runSchedule, scheduleOfRun, h_run])
+    fun _ h' => fcfs_arrival_le_of_runSchedule_eq_some h_wf hp h'
+
+/-- **Under FCFS every job has a response time**, on every well-formed stream. -/
+theorem fcfs_exists_hasResponseTime {arrival_stream : ℕ → List AperiodicProcess}
+    (h_wf : WellFormedStream arrival_stream) {p : AperiodicProcess} {a : ℕ}
+    (hp : p ∈ arrival_stream a) :
+    ∃ r, HasResponseTime (runSchedule stepFCFS arrival_stream) p r :=
+  (exists_hasResponseTime_iff_exists_arrival_le_isFirstDispatchAt _ p).mpr
+    (fcfs_exists_arrival_le_isFirstDispatchAt h_wf hp)
 
 /-! ## Round Robin with a large quantum -/
 

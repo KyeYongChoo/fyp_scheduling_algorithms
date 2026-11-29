@@ -4,6 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Choo Kye Yong
 -/
 import FypSchedulingAlgorithms.AperiodicSchedulers.Schedule
+-- `Nat.find`, for `exists_isFirstDispatchAt_le`
+import Mathlib.Data.Nat.Find
 
 /-!
 # What response time is
@@ -15,19 +17,25 @@ Robin's run `runRR quantum` is a run like any other.
 
 **The definition** (`IsFirstDispatchAt σ i t`): schedule `σ` puts job `i` on the CPU after
 step `t`, and never before.  It is a predicate, not a function: a schedule that never runs
-job `i` (a starving one) has no first dispatch, and nothing here asks for a proof that one
-exists.  When there is one it is unique (`IsFirstDispatchAt.unique`).  Equivalently, job `i`
-is on the CPU after step `t` and has had no ticks before it
-(`isFirstDispatchAt_iff_ticksBefore_eq_zero`).
+job `i` (a starving one) has no first dispatch.  A schedule that runs job `i` at all has one,
+at the least step at which it runs it (`exists_isFirstDispatchAt_le`), and it is unique
+(`IsFirstDispatchAt.unique`).  Equivalently, job `i` is on the CPU after step `t` and has had
+no ticks before it (`isFirstDispatchAt_iff_ticksBefore_eq_zero`).
 
 By the tick convention (`Step`) a job released at time `r` can be on the CPU after step `r`
 at the earliest, and then gets its first tick in step `r + 1`.  So job `p` has **response
 time** `r` (`HasResponseTime σ p r`) when `σ` first dispatches it after step
 `p.arrival + r`; response time 0 means it is put on the CPU in the step that releases it.
 On a batch (`AllArrivalsAtZero`) every arrival is 0, so a job's response time is the step
-at which it is first dispatched (`hasResponseTime_iff_of_arrival_eq_zero`).
+at which it is first dispatched (`hasResponseTime_iff_of_arrival_eq_zero`).  A job has a
+response time exactly when it is first dispatched no earlier than its arrival
+(`exists_hasResponseTime_iff_exists_arrival_le_isFirstDispatchAt`), so a schedule that runs
+job `p`, and never before `p.arrival`, gives it one
+(`exists_arrival_le_isFirstDispatchAt_of_eq_some`).
 
-The per-scheduler results are in `RRResponseTime` and `FCFSResponseTime`.
+The per-scheduler results are in `RRResponseTime` and `FCFSResponseTime`: on every
+well-formed stream every job has a response time under RR and under FCFS, and on a batch
+there are exact formulas for it.
 -/
 
 namespace ResponseTime
@@ -77,5 +85,39 @@ theorem hasResponseTime_iff_of_arrival_eq_zero (σ : Schedule) {p : AperiodicPro
     (h_arrival : p.arrival = 0) (r : ℕ) :
     HasResponseTime σ p r ↔ IsFirstDispatchAt σ p.id r := by
   rw [HasResponseTime, h_arrival, Nat.zero_add]
+
+/-! ## Existence -/
+
+/-- **A job that runs has a first dispatch**: if `σ` puts job `i` on the CPU after step `t`,
+then it first does so after some step `t₀ ≤ t` (the least step at which `i` holds the CPU). -/
+theorem exists_isFirstDispatchAt_le {σ : Schedule} {i t : ℕ} (h : σ t = some i) :
+    ∃ t₀ ≤ t, IsFirstDispatchAt σ i t₀ := by
+  have h_ex : ∃ t, σ t = some i := ⟨t, h⟩
+  exact ⟨Nat.find h_ex, Nat.find_min' h_ex h, Nat.find_spec h_ex,
+    fun t' ht' => Nat.find_min h_ex ht'⟩
+
+/-- A job has a response time exactly when it is first dispatched no earlier than its
+arrival. -/
+theorem exists_hasResponseTime_iff_exists_arrival_le_isFirstDispatchAt (σ : Schedule)
+    (p : AperiodicProcess) :
+    (∃ r, HasResponseTime σ p r) ↔ ∃ t, p.arrival ≤ t ∧ IsFirstDispatchAt σ p.id t := by
+  constructor
+  · rintro ⟨r, h⟩
+    exact ⟨p.arrival + r, Nat.le_add_right _ _, h⟩
+  · rintro ⟨t, h_le, h⟩
+    refine ⟨t - p.arrival, ?_⟩
+    rwa [HasResponseTime, Nat.add_sub_cancel' h_le]
+
+/-- **A job that runs, and never before its arrival, is first dispatched no earlier than its
+arrival** (so it has a response time): if `σ` puts job `p` on the CPU after some step, and
+only ever after steps no earlier than `p.arrival`, then `σ` first dispatches `p` after some
+step `t₀ ≥ p.arrival`.  Schedulers supply the second hypothesis from their provenance
+invariant (everything on the CPU was released, by id) and the stream's well-formedness. -/
+theorem exists_arrival_le_isFirstDispatchAt_of_eq_some {σ : Schedule} {p : AperiodicProcess}
+    {t : ℕ} (h_runs : σ t = some p.id)
+    (h_not_before_arrival : ∀ t', σ t' = some p.id → p.arrival ≤ t') :
+    ∃ t₀, p.arrival ≤ t₀ ∧ IsFirstDispatchAt σ p.id t₀ := by
+  obtain ⟨t₀, -, h⟩ := exists_isFirstDispatchAt_le h_runs
+  exact ⟨t₀, h_not_before_arrival t₀ h.1, h⟩
 
 end ResponseTime

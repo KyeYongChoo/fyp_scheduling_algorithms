@@ -7,12 +7,13 @@ import FypSchedulingAlgorithms.AperiodicSchedulers.ResponseTime.ResponseTimeSpec
 import FypSchedulingAlgorithms.AperiodicSchedulers.AperiodicStep
 import FypSchedulingAlgorithms.ProcessSimpLemmas
 import FypSchedulingAlgorithms.SchedStateSimpLemmas
+import FypSchedulingAlgorithms.AperiodicSchedulers.Starvation.RRStarvationFree
 
-/-! # Round Robin response time on a batch
+/-! # Round Robin response time
 
 Response time (`ResponseTimeSpec`) is the one metric a smaller quantum reliably improves:
 total waiting and turnaround time are not monotone in the quantum
-(`rr_smaller_quantum_not_better`), but response time is.
+(`rr_smaller_quantum_not_better`), but on a batch response time is.
 
 On a batch released at time 0, RR's first round serves the jobs in queue order,
 and each job ahead of you holds the CPU for one slice, `firstSlice quantum p = min quantum
@@ -33,7 +34,12 @@ Two consequences:
   is the sum of the bursts ahead -- exactly FCFS's first dispatch step
   (`FCFSResponseTime`).
 
-The quantum must be positive: `stepRR` treats quantum 0 like quantum 1.
+The quantum must be positive here: `stepRR` treats quantum 0 like quantum 1.
+
+On any well-formed stream, and for every quantum, every job has a response time
+(`rr_exists_arrival_le_isFirstDispatchAt`, `rr_exists_hasResponseTime`): RR is
+starvation-free, so the job reaches the CPU, and it never runs before it arrives
+(`rr_arrival_le_of_scheduleOfRun_eq_some`).
 -/
 
 namespace ResponseTime
@@ -351,5 +357,52 @@ theorem rr_allArrivalsAtZero_firstDispatch_mono {quantum quantum' : ℕ} (hq : 0
   rw [ht.unique (rr_allArrivalsAtZero_isFirstDispatchAt quantum hq h_atZero i hi),
     ht'.unique (rr_allArrivalsAtZero_isFirstDispatchAt quantum' (by omega) h_atZero i hi)]
   exact sumOfFirstSlicesAhead_mono h_le l i
+
+/-! ## Every job has a response time, on any well-formed stream -/
+
+/-- **RR never runs a job before its arrival.** On a well-formed stream, whenever Round
+Robin's schedule puts job `p` of the stream on the CPU, it is no earlier than `p.arrival`:
+the job on the CPU was released by then (`system_provenance`), and on a well-formed stream
+the job released with `p`'s id is `p`, released at `p.arrival`. -/
+theorem rr_arrival_le_of_scheduleOfRun_eq_some (quantum : ℕ)
+    {arrival_stream : ℕ → List AperiodicProcess} (h_wf : WellFormedStream arrival_stream)
+    {p : AperiodicProcess} {a : ℕ} (hp : p ∈ arrival_stream a) {t : ℕ}
+    (h : scheduleOfRun (runRR quantum arrival_stream) t = some p.id) : p.arrival ≤ t := by
+  obtain ⟨q, h_run, h_id⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨s, hs, q₀, hq₀, h_id₀⟩ :=
+    (RRStarvation.system_provenance arrival_stream t quantum).2.1 q h_run
+  rw [h_wf.arrival_eq_of_id_eq hp hq₀ (h_id₀.trans h_id)]
+  exact hs
+
+/-- **Under RR every job is first dispatched, no earlier than its arrival.** On a
+well-formed stream, for every quantum, Round Robin first puts each job `p` of the stream on
+the CPU after some step `t ≥ p.arrival`.  The job reaches the CPU because RR is
+starvation-free (`arrived_is_ready_or_running`, `ready_eventually_runs`); it cannot get
+there before it arrives (`rr_arrival_le_of_scheduleOfRun_eq_some`).  No positive quantum is
+needed: `stepRR` treats quantum 0 like quantum 1. -/
+theorem rr_exists_arrival_le_isFirstDispatchAt (quantum : ℕ)
+    {arrival_stream : ℕ → List AperiodicProcess} (h_wf : WellFormedStream arrival_stream)
+    {p : AperiodicProcess} {a : ℕ} (hp : p ∈ arrival_stream a) :
+    ∃ t, p.arrival ≤ t ∧
+      IsFirstDispatchAt (scheduleOfRun (runRR quantum arrival_stream)) p.id t := by
+  obtain ⟨t, h_run⟩ : ∃ t, (runStepsRR quantum arrival_stream t).sched.running = some p := by
+    rcases RRStarvation.arrived_is_ready_or_running arrival_stream a quantum p hp h_wf with
+      ⟨pre, suf, h_split, h_notin⟩ | h_run
+    · obtain ⟨k, h_k⟩ :=
+        RRStarvation.ready_eventually_runs arrival_stream p h_wf a quantum pre suf h_split h_notin
+      exact ⟨a + k, h_k⟩
+    · exact ⟨a, h_run⟩
+  exact exists_arrival_le_isFirstDispatchAt_of_eq_some (t := t)
+    (by simp [scheduleOfRun, h_run])
+    fun _ h' => rr_arrival_le_of_scheduleOfRun_eq_some quantum h_wf hp h'
+
+/-- **Under RR every job has a response time**, on every well-formed stream and for every
+quantum. -/
+theorem rr_exists_hasResponseTime (quantum : ℕ) {arrival_stream : ℕ → List AperiodicProcess}
+    (h_wf : WellFormedStream arrival_stream) {p : AperiodicProcess} {a : ℕ}
+    (hp : p ∈ arrival_stream a) :
+    ∃ r, HasResponseTime (scheduleOfRun (runRR quantum arrival_stream)) p r :=
+  (exists_hasResponseTime_iff_exists_arrival_le_isFirstDispatchAt _ p).mpr
+    (rr_exists_arrival_le_isFirstDispatchAt quantum h_wf hp)
 
 end ResponseTime

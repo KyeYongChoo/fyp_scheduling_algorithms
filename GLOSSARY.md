@@ -160,11 +160,14 @@ policy would dispatch the queue `l` with nothing else arriving. It is a permutat
 **First dispatch, response time.** `IsFirstDispatchAt σ i t`
 (`ResponseTime/ResponseTimeSpec.lean`): schedule `σ` puts job `i` on the CPU after step `t`, and
 never before. It is a predicate on schedules, so it covers every scheduler through
-`scheduleOfRun`, and a starving schedule simply has no first dispatch. When there is one it is
-unique (`IsFirstDispatchAt.unique`). The *response time* of job `p` is `t - p.arrival` for that
-`t` (`HasResponseTime`); on a batch it is `t`. **Turnaround** is the time until a job
-completes. Neither waiting nor turnaround time is monotone in RR's quantum, but response time
-is (`rr_allArrivalsAtZero_firstDispatch_mono`, `ResponseTime/RRResponseTime.lean`).
+`scheduleOfRun`, and a starving schedule simply has no first dispatch. A schedule that runs job
+`i` at all has one (`exists_isFirstDispatchAt_le`), and it is unique
+(`IsFirstDispatchAt.unique`). The *response time* of job `p` is `t - p.arrival` for that `t`
+(`HasResponseTime`); on a batch it is `t`. Under FCFS and RR every job of every well-formed
+stream has one (`fcfs_exists_hasResponseTime`, `rr_exists_hasResponseTime`). **Turnaround** is
+the time until a job completes. Neither waiting nor turnaround time is monotone in RR's
+quantum, but on a batch response time is (`rr_allArrivalsAtZero_firstDispatch_mono`,
+`ResponseTime/RRResponseTime.lean`).
 
 ## Comparing schedulers
 
