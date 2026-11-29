@@ -40,6 +40,11 @@ On any well-formed stream, and for every quantum, every job has a response time
 (`rr_exists_arrival_le_isFirstDispatchAt`, `rr_exists_hasResponseTime`): RR is
 starvation-free, so the job reaches the CPU, and it never runs before it arrives
 (`rr_arrival_le_of_scheduleOfRun_eq_some`).
+
+When every job's remaining work fits in what is left of its slice
+(`RemainingWorkFitsInSlice`), RR never preempts; on a stream whose jobs each arrive with at
+most `quantum` ticks of work this holds at every step (`runStepsRR_remainingWorkFitsInSlice`).
+`FCFSResponseTime` uses it to show RR with a large quantum is FCFS.
 -/
 
 namespace ResponseTime
@@ -132,11 +137,95 @@ theorem stepRR_preempt (quantum : ℕ) (rs : RRState) (p nx : AperiodicProcess)
       (stepRR quantum rs).ticksUsed = 0 := by
   simp [stepRR, h_run, h_left, h_quantum, h_ready]
 
+/-- An idle CPU with an empty queue stays idle. -/
+theorem stepRR_idle (quantum : ℕ) (rs : RRState)
+    (h_run : rs.sched.running = none) (h_ready : rs.sched.ready = []) :
+    (stepRR quantum rs).sched.running = none ∧ (stepRR quantum rs).sched.ready = [] := by
+  simp [stepRR, h_run, h_ready]
+
+/-- A job on its last tick completes, and with an empty queue the CPU goes idle. -/
+theorem stepRR_complete_idle (quantum : ℕ) (rs : RRState) (p : AperiodicProcess)
+    (h_run : rs.sched.running = some p) (h_done : p.remaining ≤ 1)
+    (h_ready : rs.sched.ready = []) :
+    (stepRR quantum rs).sched.running = none ∧ (stepRR quantum rs).sched.ready = [] := by
+  simp [stepRR, h_run, h_done, h_ready]
+
 /-- On a batch nothing arrives after time 0, so each run step is one `stepRR`. -/
 theorem runStepsRR_allArrivalsAtZero_succ (quantum : ℕ) (l : List AperiodicProcess) (t : ℕ) :
     runStepsRR quantum (allArrivalsAtZeroStream l) (t + 1) =
       stepRR quantum (runStepsRR quantum (allArrivalsAtZeroStream l) t) := by
   simp [runStepsRR, allArrivalsAtZeroStream]
+
+/-! ## When every job fits in a slice -/
+
+/-- In Round Robin state `rs`, **the remaining work fits in the slice**: every waiting job
+has at most `quantum` ticks of work left, and the running job's work left fits in what is
+left of its current slice (`ticksUsed + remaining ≤ quantum`).  Then the running job
+finishes before its quantum expires, so RR never preempts (`stepRR_remainingWorkFitsInSlice`;
+`stepRR_eq_stepFCFS_of_remainingWorkFitsInSlice` in `FCFSResponseTime`). -/
+def RemainingWorkFitsInSlice (quantum : ℕ) (rs : RRState) : Prop :=
+  (∀ q ∈ rs.sched.ready, q.remaining ≤ quantum) ∧
+    ∀ p, rs.sched.running = some p → rs.ticksUsed + p.remaining ≤ quantum
+
+/-- Appending jobs that each fit in a quantum keeps the remaining work within the slice. -/
+theorem RemainingWorkFitsInSlice.append_ready {quantum : ℕ} {rs : RRState}
+    (h : RemainingWorkFitsInSlice quantum rs) {l : List AperiodicProcess}
+    (h_l : ∀ q ∈ l, q.remaining ≤ quantum) :
+    RemainingWorkFitsInSlice quantum
+      { rs with sched := { rs.sched with ready := rs.sched.ready ++ l } } := by
+  refine ⟨fun q hq => ?_, h.2⟩
+  rcases List.mem_append.mp hq with hq | hq
+  · exact h.1 q hq
+  · exact h_l q hq
+
+/-- One RR step keeps the remaining work within the slice: a newly dispatched job starts a
+fresh slice with at most `quantum` ticks of work, and a job that keeps the CPU uses one tick
+of its slice and one tick of its work. -/
+theorem stepRR_remainingWorkFitsInSlice {quantum : ℕ} {rs : RRState}
+    (h : RemainingWorkFitsInSlice quantum rs) :
+    RemainingWorkFitsInSlice quantum (stepRR quantum rs) := by
+  obtain ⟨h_ready, h_run⟩ := h
+  rcases h_r : rs.sched.running with _ | p
+  · rcases h_q : rs.sched.ready with _ | ⟨nx, ps⟩
+    · obtain ⟨h1, h2⟩ := stepRR_idle quantum rs h_r h_q
+      exact ⟨by simp [h2], by simp [h1]⟩
+    · obtain ⟨h1, h2, h3⟩ := stepRR_dispatch quantum rs nx ps h_r h_q
+      refine ⟨fun q hq => h_ready q (by rw [h_q]; exact List.mem_cons_of_mem _ (h2 ▸ hq)),
+        fun p' hp' => ?_⟩
+      rw [h1, Option.some.injEq] at hp'
+      rw [h3, ← hp']
+      simpa using h_ready nx (by simp [h_q])
+  · have hp := h_run p h_r
+    by_cases h_done : p.remaining ≤ 1
+    · rcases h_q : rs.sched.ready with _ | ⟨nx, ps⟩
+      · obtain ⟨h1, h2⟩ := stepRR_complete_idle quantum rs p h_r h_done h_q
+        exact ⟨by simp [h2], by simp [h1]⟩
+      · obtain ⟨h1, h2, h3⟩ := stepRR_complete quantum rs p nx ps h_r h_done h_q
+        refine ⟨fun q hq => h_ready q (by rw [h_q]; exact List.mem_cons_of_mem _ (h2 ▸ hq)),
+          fun p' hp' => ?_⟩
+        rw [h1, Option.some.injEq] at hp'
+        rw [h3, ← hp']
+        simpa using h_ready nx (by simp [h_q])
+    · obtain ⟨h1, h2, h3⟩ := stepRR_tick quantum rs p h_r h_done (by omega)
+      refine ⟨fun q hq => h_ready q (h2 ▸ hq), fun p' hp' => ?_⟩
+      rw [h1, Option.some.injEq] at hp'
+      rw [h3, ← hp']
+      simp only
+      omega
+
+/-- **On a stream whose jobs each fit in a quantum, every RR state has its remaining work
+within the slice**: if every job arrives with at most `quantum` ticks of work, then after
+every step the waiting jobs fit in a quantum and the running job fits in the rest of its
+slice.  So RR never preempts on such a stream. -/
+theorem runStepsRR_remainingWorkFitsInSlice {quantum : ℕ}
+    {arrival_stream : ℕ → List AperiodicProcess}
+    (h_large : ∀ t, ∀ q ∈ arrival_stream t, q.remaining ≤ quantum) (t : ℕ) :
+    RemainingWorkFitsInSlice quantum (runStepsRR quantum arrival_stream t) := by
+  induction t with
+  | zero =>
+    exact stepRR_remainingWorkFitsInSlice ⟨h_large 0, by simp⟩
+  | succ n ih =>
+    exact stepRR_remainingWorkFitsInSlice (ih.append_ready (h_large (n + 1)))
 
 /-! ## The first round, slice by slice -/
 

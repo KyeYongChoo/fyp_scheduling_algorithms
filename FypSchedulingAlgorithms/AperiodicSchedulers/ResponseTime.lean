@@ -32,8 +32,10 @@ every job eventually runs (`Starvation/`).
    every job has a response time (`fcfs_exists_arrival_le_isFirstDispatchAt`,
    `fcfs_exists_hasResponseTime`).  On a batch, FCFS first dispatches job `i` at step
    `sumOfBurstsAhead l i` (`fcfs_allArrivalsAtZero_isFirstDispatchAt`); once the quantum
-   covers every burst, RR first dispatches every job of a batch exactly when FCFS does
-   (`rr_allArrivalsAtZero_isFirstDispatchAt_iff_fcfs_of_large_quantum`).
+   covers every burst, RR never preempts and its run is the FCFS run, on any well-formed
+   stream (`runRR_eq_runSteps_stepFCFS_of_large_quantum`), so RR first dispatches every job
+   exactly when FCFS does (`rr_isFirstDispatchAt_iff_fcfs_of_large_quantum`; on a batch,
+   `rr_allArrivalsAtZero_isFirstDispatchAt_iff_fcfs_of_large_quantum`).
 
 ## Round Robin's three properties
 

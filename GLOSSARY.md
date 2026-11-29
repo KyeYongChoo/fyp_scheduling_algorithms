@@ -137,7 +137,10 @@ whose queues live in the extra state would have to keep `ready` as their concate
 needs no hypothesis on `f`.
 
 **Quantum, slice.** Round Robin's time limit per turn, and one such turn. `ticksUsed` in
-`RRState` counts the ticks of the current slice. A quantum of 0 behaves like 1.
+`RRState` counts the ticks of the current slice. A quantum of 0 behaves like 1. When every
+job's remaining work fits in what is left of its slice (`RemainingWorkFitsInSlice`), RR never
+preempts, so with a quantum that covers every burst RR's run is FCFS's
+(`runRR_eq_runSteps_stepFCFS_of_large_quantum`, `ResponseTime/FCFSResponseTime.lean`).
 
 ## Measuring waiting
 

@@ -22,6 +22,13 @@ a whole burst, and RR first dispatches every job of the batch exactly when FCFS 
 (`rr_allArrivalsAtZero_isFirstDispatchAt_iff_fcfs_of_large_quantum`).  With a smaller
 quantum RR's first dispatch step is no later (`rr_allArrivalsAtZero_firstDispatch_mono`).
 
+That holds on any stream: once every job's work fits in a quantum, RR never preempts, so
+its run *is* the FCFS run (`runRR_eq_runSteps_stepFCFS_of_remaining_le_quantum`; on a
+well-formed stream, a quantum that covers every burst:
+`runRR_eq_runSteps_stepFCFS_of_large_quantum`), and the two first dispatch every job at the
+same step (`rr_isFirstDispatchAt_iff_fcfs_of_large_quantum`,
+`rr_hasResponseTime_iff_fcfs_of_large_quantum`).  The batch theorem is its special case.
+
 On any well-formed stream every job has a response time under FCFS
 (`fcfs_exists_arrival_le_isFirstDispatchAt`, `fcfs_exists_hasResponseTime`): FCFS is
 starvation-free, so the job reaches the CPU, and it never runs before it arrives
@@ -226,25 +233,92 @@ theorem fcfs_exists_hasResponseTime {arrival_stream : ℕ → List AperiodicProc
 
 /-! ## Round Robin with a large quantum -/
 
-/-- **RR with a large quantum first dispatches like FCFS.** On a batch, once the quantum
-covers every burst, Round Robin first puts job `i` on the CPU at step `t` exactly when FCFS
-does. -/
+/-- **RR that never preempts steps like FCFS.** When the remaining work fits in the slice
+(`RemainingWorkFitsInSlice`), the running job finishes before its quantum expires, so one RR
+step does to the `SchedState` exactly what one FCFS step does: tick the running job, retire
+it if done, and dispatch the head of the queue into a free CPU. -/
+theorem stepRR_sched_eq_stepFCFS_of_remainingWorkFitsInSlice {quantum : ℕ} {rs : RRState}
+    (h : RemainingWorkFitsInSlice quantum rs) :
+    (stepRR quantum rs).sched = stepFCFS rs.sched := by
+  rcases h_r : rs.sched.running with _ | p
+  · rcases h_q : rs.sched.ready with _ | ⟨nx, ps⟩ <;>
+      simp [stepRR, stepFCFS, stepNonPreemptive, selectFCFS, h_r, h_q]
+  · have hp := h.2 p h_r
+    by_cases h_done : p.remaining ≤ 1
+    · have h_zero : p.remaining - 1 = 0 := by omega
+      rcases h_q : rs.sched.ready with _ | ⟨nx, ps⟩ <;>
+        simp [stepRR, stepFCFS, stepNonPreemptive, selectFCFS, Process.tick, h_r, h_q, h_done,
+          h_zero]
+    · have h_slice : ¬ rs.ticksUsed ≥ quantum - 1 := by omega
+      have h_left : ¬ p.remaining - 1 = 0 := by omega
+      simp [stepRR, stepFCFS, stepNonPreemptive, Process.tick, h_r, h_done, h_slice, h_left]
+
+/-- **RR with a large quantum is FCFS.** If every job arrives with at most `quantum` ticks of
+work, Round Robin never preempts (`runStepsRR_remainingWorkFitsInSlice`), so its run is the
+FCFS run, state for state.  No well-formedness is needed. -/
+theorem runRR_eq_runSteps_stepFCFS_of_remaining_le_quantum {quantum : ℕ}
+    {arrival_stream : ℕ → List AperiodicProcess}
+    (h_large : ∀ t, ∀ p ∈ arrival_stream t, p.remaining ≤ quantum) (t : ℕ) :
+    runRR quantum arrival_stream t = runSteps arrival_stream stepFCFS t := by
+  rw [runRR_apply]
+  induction t with
+  | zero =>
+    exact stepRR_sched_eq_stepFCFS_of_remainingWorkFitsInSlice ⟨h_large 0, by simp⟩
+  | succ n ih =>
+    rw [runSteps, ← ih]
+    exact stepRR_sched_eq_stepFCFS_of_remainingWorkFitsInSlice
+      ((runStepsRR_remainingWorkFitsInSlice h_large n).append_ready (h_large (n + 1)))
+
+/-- **RR with a large quantum is FCFS, on a well-formed stream.** If the quantum covers the
+burst of every job of a well-formed stream, Round Robin's run is the FCFS run: jobs arrive
+untouched, so their work is their burst. -/
+theorem runRR_eq_runSteps_stepFCFS_of_large_quantum {quantum : ℕ}
+    {arrival_stream : ℕ → List AperiodicProcess} (h_wf : WellFormedStream arrival_stream)
+    (h_large : ∀ t, ∀ p ∈ arrival_stream t, p.burst ≤ quantum) (t : ℕ) :
+    runRR quantum arrival_stream t = runSteps arrival_stream stepFCFS t :=
+  runRR_eq_runSteps_stepFCFS_of_remaining_le_quantum
+    (fun t' p hp => (h_wf.fresh p t' hp).trans_le (h_large t' p hp)) t
+
+/-- With a large quantum, Round Robin follows the FCFS schedule. -/
+theorem scheduleOfRun_runRR_eq_runSchedule_stepFCFS_of_large_quantum {quantum : ℕ}
+    {arrival_stream : ℕ → List AperiodicProcess} (h_wf : WellFormedStream arrival_stream)
+    (h_large : ∀ t, ∀ p ∈ arrival_stream t, p.burst ≤ quantum) :
+    scheduleOfRun (runRR quantum arrival_stream) = runSchedule stepFCFS arrival_stream := by
+  funext t
+  simp only [runSchedule, scheduleOfRun,
+    runRR_eq_runSteps_stepFCFS_of_large_quantum h_wf h_large t]
+
+/-- **RR with a large quantum first dispatches like FCFS.** On a well-formed stream whose
+bursts the quantum covers, Round Robin first puts job `i` on the CPU after step `t` exactly
+when FCFS does. -/
+theorem rr_isFirstDispatchAt_iff_fcfs_of_large_quantum {quantum : ℕ}
+    {arrival_stream : ℕ → List AperiodicProcess} (h_wf : WellFormedStream arrival_stream)
+    (h_large : ∀ t, ∀ p ∈ arrival_stream t, p.burst ≤ quantum) (i t : ℕ) :
+    IsFirstDispatchAt (scheduleOfRun (runRR quantum arrival_stream)) i t ↔
+      IsFirstDispatchAt (runSchedule stepFCFS arrival_stream) i t := by
+  rw [scheduleOfRun_runRR_eq_runSchedule_stepFCFS_of_large_quantum h_wf h_large]
+
+/-- **RR with a large quantum has FCFS's response times**, on a well-formed stream whose
+bursts the quantum covers. -/
+theorem rr_hasResponseTime_iff_fcfs_of_large_quantum {quantum : ℕ}
+    {arrival_stream : ℕ → List AperiodicProcess} (h_wf : WellFormedStream arrival_stream)
+    (h_large : ∀ t, ∀ p ∈ arrival_stream t, p.burst ≤ quantum) (p : AperiodicProcess)
+    (r : ℕ) :
+    HasResponseTime (scheduleOfRun (runRR quantum arrival_stream)) p r ↔
+      HasResponseTime (runSchedule stepFCFS arrival_stream) p r :=
+  rr_isFirstDispatchAt_iff_fcfs_of_large_quantum h_wf h_large p.id (p.arrival + r)
+
+/-- **RR with a large quantum first dispatches like FCFS, on a batch.** Once the quantum
+covers every burst of a batch, Round Robin first puts job `i` on the CPU at step `t` exactly
+when FCFS does.  The batch case of `rr_isFirstDispatchAt_iff_fcfs_of_large_quantum`; by the
+batch formulas the common step is `sumOfFirstSlicesAhead quantum l i = sumOfBurstsAhead l i`
+(`sumOfFirstSlicesAhead_of_large_quantum`). -/
 theorem rr_allArrivalsAtZero_isFirstDispatchAt_iff_fcfs_of_large_quantum {quantum : ℕ}
     {l : List AperiodicProcess} (h_atZero : AllArrivalsAtZero l)
     (h_large : ∀ p ∈ l, p.burst ≤ quantum) (i : ℕ) (hi : i < l.length) (t : ℕ) :
     IsFirstDispatchAt (scheduleOfRun (runRR quantum (allArrivalsAtZeroStream l))) l[i].id t ↔
-      IsFirstDispatchAt (runSchedule stepFCFS (allArrivalsAtZeroStream l)) l[i].id t := by
-  have hq : 0 < quantum :=
-    Nat.lt_of_lt_of_le l[i].burst_exceed_zero (h_large _ (List.getElem_mem hi))
-  have h_rr := rr_allArrivalsAtZero_isFirstDispatchAt quantum hq h_atZero i hi
-  have h_fcfs := fcfs_allArrivalsAtZero_isFirstDispatchAt h_atZero i hi
-  rw [sumOfFirstSlicesAhead_of_large_quantum h_large] at h_rr
-  constructor
-  · intro h
-    rw [h.unique h_rr]
-    exact h_fcfs
-  · intro h
-    rw [h.unique h_fcfs]
-    exact h_rr
+      IsFirstDispatchAt (runSchedule stepFCFS (allArrivalsAtZeroStream l)) l[i].id t :=
+  rr_isFirstDispatchAt_iff_fcfs_of_large_quantum (allArrivalsAtZeroStream_wf h_atZero)
+    (fun _ p hp => h_large p (mem_allArrivalsAtZeroStream hp).2) l[i].id t
 
 end ResponseTime
