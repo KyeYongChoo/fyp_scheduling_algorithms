@@ -709,6 +709,28 @@ theorem ready_eventually_runs
     · obtain ⟨k', h_k'⟩ := ih pre'.length (by omega) (t + k) pre' suf' h_ready' h_notin' rfl
       exact ⟨k + k', by rw [show t + (k + k') = t + k + k' by omega]; exact h_k'⟩
 
+/-- A process that is queued (in canonical split form) or running eventually gets
+the CPU: a queued one by `ready_eventually_runs`, a running one already has it. -/
+theorem exists_running_of_ready_or_running
+  (arrival_stream : ℕ → List AperiodicProcess) (h_wf : WellFormedStream arrival_stream)
+  (t quantum : ℕ) (q : AperiodicProcess)
+  (h_where : (∃ pre suf, (runStepsRR quantum arrival_stream t).sched.ready = pre ++ q :: suf
+      ∧ q ∉ pre) ∨ (runStepsRR quantum arrival_stream t).sched.running = some q) :
+  ∃ k, (runStepsRR quantum arrival_stream (t + k)).sched.running = some q := by
+  rcases h_where with ⟨pre, suf, h_split, h_notin⟩ | h_run
+  · exact ready_eventually_runs arrival_stream q h_wf t quantum pre suf h_split h_notin
+  · exact ⟨0, h_run⟩
+
+/-- Every process that arrives gets the CPU at some point at or after its arrival:
+it is queued or running on arrival (`arrived_is_ready_or_running`), and then
+`exists_running_of_ready_or_running`. -/
+theorem exists_running_of_mem_arrival_stream
+  (arrival_stream : ℕ → List AperiodicProcess) (h_wf : WellFormedStream arrival_stream)
+  (t quantum : ℕ) (p : AperiodicProcess) (h_arrived : p ∈ arrival_stream t) :
+  ∃ k, (runStepsRR quantum arrival_stream (t + k)).sched.running = some p :=
+  exists_running_of_ready_or_running arrival_stream h_wf t quantum p
+    (arrived_is_ready_or_running arrival_stream t quantum p h_arrived h_wf)
+
 /-- **Main theorem.** Round Robin is starvation-free: under a well-formed arrival
 stream, every process that ever arrives is eventually found in `completed`
 (matched by `id`). Combines `arrived_is_ready_or_running`,
@@ -754,22 +776,17 @@ theorem StarvationFree
   | succ n ih =>
     intro t q h_rem h_where
     -- whether q is queued or already running, it gets a turn at some point
-    obtain ⟨t_run, h_run⟩ :
-        ∃ t_run, (runStepsRR quantum arrival_stream t_run).sched.running = some q := by
-      rcases h_where with ⟨pre, suf, h_split, h_notin⟩ | h_run
-      · obtain ⟨k, h_k⟩ :=
-          ready_eventually_runs arrival_stream q h_wf t quantum pre suf h_split h_notin
-        exact ⟨t + k, h_k⟩
-      · exact ⟨t, h_run⟩
+    obtain ⟨k₀, h_run⟩ :=
+      exists_running_of_ready_or_running arrival_stream h_wf t quantum q h_where
     -- that turn either finishes q, or returns it to the queue strictly shorter
     obtain ⟨k, h_k, h_concl⟩ :=
-      running_puts_at_back_or_completes arrival_stream t_run quantum q h_run h_wf
+      running_puts_at_back_or_completes arrival_stream (t + k₀) quantum q h_run h_wf
     rcases h_concl with ⟨fp, h_mem, h_id⟩ | ⟨q', h_mem, h_id, h_lt⟩
-    · exact ⟨t_run + k, fp, h_mem, h_id⟩
+    · exact ⟨t + k₀ + k, fp, h_mem, h_id⟩
     · -- back in the queue: re-split canonically and recurse on the smaller `remaining`
       obtain ⟨pre', suf', h_split', h_notin'⟩ := mem_split_canonical h_mem
       obtain ⟨ct, fp, h_fp_mem, h_fp_id⟩ :=
-        ih (t_run + k) q' (by omega) (Or.inl ⟨pre', suf', h_split', h_notin'⟩)
+        ih (t + k₀ + k) q' (by omega) (Or.inl ⟨pre', suf', h_split', h_notin'⟩)
       exact ⟨ct, fp, h_fp_mem, by rw [h_fp_id, h_id]⟩
 
 end RRStarvation

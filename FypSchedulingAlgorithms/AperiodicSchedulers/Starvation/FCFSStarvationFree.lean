@@ -793,10 +793,22 @@ theorem ready_eventually_runs
     · obtain ⟨k', h_k'⟩ := ih pre'.length (by omega) (t + k) pre' suf' h_ready' h_notin' rfl
       exact ⟨k + k', by rw [show t + (k + k') = t + k + k' by omega]; exact h_k'⟩
 
+/-- Every process that arrives gets the CPU at some point at or after its arrival:
+it is queued or running on arrival (`arrived_is_ready_or_running`), and a queued
+process eventually runs (`ready_eventually_runs`). -/
+theorem exists_running_of_mem_arrival_stream
+  (arrival_stream : ℕ → List AperiodicProcess) (h_wf : WellFormedStream arrival_stream)
+  (t : ℕ) (p : AperiodicProcess) (h_arrived : p ∈ arrival_stream t) :
+  ∃ k, (runSteps arrival_stream stepFCFS (t + k)).running = some p := by
+  rcases arrived_is_ready_or_running arrival_stream t p h_arrived h_wf with
+    ⟨pre, suf, h_split, h_notin⟩ | h_running
+  · exact ready_eventually_runs arrival_stream p h_wf t pre suf h_split h_notin
+  · exact ⟨0, h_running⟩
+
 /-- **Main theorem.** FCFS is starvation-free: under a well-formed arrival
 stream, every process that ever arrives is eventually found in `completed`
-(matched by `id`). Combines `arrived_is_ready_or_running`,
-`ready_eventually_runs`, and `running_eventually_completes`. -/
+(matched by `id`). Combines `exists_running_of_mem_arrival_stream` and
+`running_eventually_completes`. -/
 theorem StarvationFree
   (arrival_stream : Nat → List AperiodicProcess)
   (h_wf : WellFormedStream arrival_stream) :
@@ -807,15 +819,10 @@ theorem StarvationFree
     Process.id finished_process = Process.id process
   := by
   intro arrival_time process h_arrived
-  rcases arrived_is_ready_or_running arrival_stream arrival_time process h_arrived h_wf with
-    ⟨pre, suf, h_split, h_notin⟩ | h_running
-  · obtain ⟨k, h_running⟩ :=
-      ready_eventually_runs arrival_stream process h_wf arrival_time pre suf h_split h_notin
-    obtain ⟨k', h_k'_pos, q, h_q_mem, h_q_id⟩ :=
-      running_eventually_completes arrival_stream (arrival_time + k) process h_running h_wf
-    exact ⟨arrival_time + k + k', q, h_q_mem, h_q_id⟩
-  · obtain ⟨k, h_k_pos, q, h_q_mem, h_q_id⟩ :=
-      running_eventually_completes arrival_stream arrival_time process h_running h_wf
-    exact ⟨arrival_time + k, q, h_q_mem, h_q_id⟩
+  obtain ⟨k, h_running⟩ :=
+    exists_running_of_mem_arrival_stream arrival_stream h_wf arrival_time process h_arrived
+  obtain ⟨k', -, q, h_q_mem, h_q_id⟩ :=
+    running_eventually_completes arrival_stream (arrival_time + k) process h_running h_wf
+  exact ⟨arrival_time + k + k', q, h_q_mem, h_q_id⟩
 
 end FCFSStarvation

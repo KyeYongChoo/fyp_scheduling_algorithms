@@ -466,7 +466,7 @@ theorem rr_arrival_le_of_scheduleOfRun_eq_some (quantum : ℕ)
 /-- **Under RR every job is first dispatched, no earlier than its arrival.** On a
 well-formed stream, for every quantum, Round Robin first puts each job `p` of the stream on
 the CPU after some step `t ≥ p.arrival`.  The job reaches the CPU because RR is
-starvation-free (`arrived_is_ready_or_running`, `ready_eventually_runs`); it cannot get
+starvation-free (`RRStarvation.exists_running_of_mem_arrival_stream`); it cannot get
 there before it arrives (`rr_arrival_le_of_scheduleOfRun_eq_some`).  No positive quantum is
 needed: `stepRR` treats quantum 0 like quantum 1. -/
 theorem rr_exists_arrival_le_isFirstDispatchAt (quantum : ℕ)
@@ -474,15 +474,11 @@ theorem rr_exists_arrival_le_isFirstDispatchAt (quantum : ℕ)
     {p : AperiodicProcess} {a : ℕ} (hp : p ∈ arrival_stream a) :
     ∃ t, p.arrival ≤ t ∧
       IsFirstDispatchAt (scheduleOfRun (runRR quantum arrival_stream)) p.id t := by
-  obtain ⟨t, h_run⟩ : ∃ t, (runStepsRR quantum arrival_stream t).sched.running = some p := by
-    rcases RRStarvation.arrived_is_ready_or_running arrival_stream a quantum p hp h_wf with
-      ⟨pre, suf, h_split, h_notin⟩ | h_run
-    · obtain ⟨k, h_k⟩ :=
-        RRStarvation.ready_eventually_runs arrival_stream p h_wf a quantum pre suf h_split h_notin
-      exact ⟨a + k, h_k⟩
-    · exact ⟨a, h_run⟩
-  exact exists_arrival_le_isFirstDispatchAt_of_eq_some (t := t)
-    (by simp [scheduleOfRun, h_run])
+  obtain ⟨k, h_run⟩ :=
+    RRStarvation.exists_running_of_mem_arrival_stream arrival_stream h_wf a quantum p hp
+  have h_runs : scheduleOfRun (runRR quantum arrival_stream) (a + k) = some p.id := by
+    simp [scheduleOfRun, h_run]
+  exact exists_arrival_le_isFirstDispatchAt_of_eq_some h_runs
     fun _ h' => rr_arrival_le_of_scheduleOfRun_eq_some quantum h_wf hp h'
 
 /-- **Under RR every job has a response time**, on every well-formed stream and for every

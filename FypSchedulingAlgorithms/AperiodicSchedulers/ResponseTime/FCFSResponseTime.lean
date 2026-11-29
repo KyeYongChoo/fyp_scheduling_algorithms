@@ -206,21 +206,17 @@ theorem fcfs_arrival_le_of_runSchedule_eq_some {arrival_stream : ℕ → List Ap
 /-- **Under FCFS every job is first dispatched, no earlier than its arrival.** On a
 well-formed stream, FCFS first puts each job `p` of the stream on the CPU after some step
 `t ≥ p.arrival`.  The job reaches the CPU because FCFS is starvation-free
-(`arrived_is_ready_or_running`, `ready_eventually_runs`); it cannot get there before it
+(`FCFSStarvation.exists_running_of_mem_arrival_stream`); it cannot get there before it
 arrives (`fcfs_arrival_le_of_runSchedule_eq_some`). -/
 theorem fcfs_exists_arrival_le_isFirstDispatchAt {arrival_stream : ℕ → List AperiodicProcess}
     (h_wf : WellFormedStream arrival_stream) {p : AperiodicProcess} {a : ℕ}
     (hp : p ∈ arrival_stream a) :
     ∃ t, p.arrival ≤ t ∧ IsFirstDispatchAt (runSchedule stepFCFS arrival_stream) p.id t := by
-  obtain ⟨t, h_run⟩ : ∃ t, (runSteps arrival_stream stepFCFS t).running = some p := by
-    rcases FCFSStarvation.arrived_is_ready_or_running arrival_stream a p hp h_wf with
-      ⟨pre, suf, h_split, h_notin⟩ | h_run
-    · obtain ⟨k, h_k⟩ :=
-        FCFSStarvation.ready_eventually_runs arrival_stream p h_wf a pre suf h_split h_notin
-      exact ⟨a + k, h_k⟩
-    · exact ⟨a, h_run⟩
-  exact exists_arrival_le_isFirstDispatchAt_of_eq_some (t := t)
-    (by simp [runSchedule, scheduleOfRun, h_run])
+  obtain ⟨k, h_run⟩ :=
+    FCFSStarvation.exists_running_of_mem_arrival_stream arrival_stream h_wf a p hp
+  have h_runs : runSchedule stepFCFS arrival_stream (a + k) = some p.id := by
+    simp [runSchedule, scheduleOfRun, h_run]
+  exact exists_arrival_le_isFirstDispatchAt_of_eq_some h_runs
     fun _ h' => fcfs_arrival_le_of_runSchedule_eq_some h_wf hp h'
 
 /-- **Under FCFS every job has a response time**, on every well-formed stream. -/
