@@ -120,4 +120,25 @@ theorem exists_arrival_le_isFirstDispatchAt_of_eq_some {σ : Schedule} {p : Aper
   obtain ⟨t₀, -, h⟩ := exists_isFirstDispatchAt_le h_runs
   exact ⟨t₀, h_not_before_arrival t₀ h.1, h⟩
 
+/-! ## Sample streams
+
+Small well-formed streams with late arrivals, for the sanity checks (by `decide`) of the
+response-time formulas in `FCFSResponseTime` and `RRResponseTime`. -/
+
+/-- Job 1 (burst 3) at time 0, job 2 (burst 2) at time 1, job 3 (burst 1) at time 2, and
+job 4 (burst 1) at time 10, when the CPU is idle again. -/
+def lateArrivalsStream : ℕ → List AperiodicProcess
+  | 0 => [⟨1, 0, 3, 3, by omega⟩]
+  | 1 => [⟨2, 1, 2, 2, by omega⟩]
+  | 2 => [⟨3, 2, 1, 1, by omega⟩]
+  | 10 => [⟨4, 10, 1, 1, by omega⟩]
+  | _ => []
+
+/-- A long job, then two unit jobs behind it: job 1 (burst 5) at time 0, jobs 2 and 3
+(burst 1) at time 1. -/
+def longJobThenTwoUnitJobsStream : ℕ → List AperiodicProcess
+  | 0 => [⟨1, 0, 5, 5, by omega⟩]
+  | 1 => [⟨2, 1, 1, 1, by omega⟩, ⟨3, 1, 1, 1, by omega⟩]
+  | _ => []
+
 end ResponseTime

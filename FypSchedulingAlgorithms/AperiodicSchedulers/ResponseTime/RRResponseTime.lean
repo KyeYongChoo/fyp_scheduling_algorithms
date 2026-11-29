@@ -562,26 +562,13 @@ def remainingSlicesAhead (quantum : ℕ) (rs : RRState) (p : AperiodicProcess) :
   else (rs.sched.running.map fun x => min (quantum - rs.ticksUsed) x.remaining).getD 0 +
     ((rs.sched.ready.takeWhile (·.id ≠ p.id)).map fun q => min quantum q.remaining).sum
 
-/-- The jobs ahead of job `p` in state `s`, matching jobs by id: none if `p` holds the CPU;
-otherwise the job on the CPU (if any) and the jobs queued before the first job with `p`'s
-id.  Under RR each of them holds the CPU once, for at most one slice, before `p` does
+/-- The jobs ahead of job `p` in state `s`, matching jobs by id: no jobs (`[]`) if `p` holds
+the CPU; otherwise the job on the CPU (if any) and the jobs queued before the first job with
+`p`'s id.  Under RR each of them holds the CPU once, for at most one slice, before `p` does
 (`remainingSlicesAhead_le_length_jobsAhead_mul_quantum`). -/
 def jobsAhead (s : SchedState) (p : AperiodicProcess) : List AperiodicProcess :=
   if s.running.map (·.id) = some p.id then []
   else s.running.toList ++ s.ready.takeWhile (·.id ≠ p.id)
-
-/-- In a state whose jobs in the system have distinct ids, with job `x` on the CPU and job
-`p` queued behind `pre`, the jobs `x`, `p` and those of `pre` have distinct ids. -/
-theorem ids_nodup_of_running_of_ready_eq {s : SchedState}
-    (h_nodup : ((inSystem s).map (·.id)).Nodup) {x p : AperiodicProcess}
-    {pre suf : List AperiodicProcess} (h_run : s.running = some x)
-    (h_ready : s.ready = pre ++ p :: suf) : ((x :: p :: pre).map (·.id)).Nodup := by
-  simp only [inSystem, h_ready, h_run, Option.toList_some] at h_nodup
-  have h_sub : List.Sublist (pre ++ [p] ++ [x]) (pre ++ p :: suf ++ [x]) :=
-    ((List.singleton_sublist.mpr (List.mem_cons_self ..)).append_left pre).append_right _
-  have h_perm : List.Perm (pre ++ [p] ++ [x]) (x :: p :: pre) :=
-    List.perm_append_comm.trans ((List.perm_append_singleton p pre).cons x)
-  exact (h_perm.map _).nodup_iff.mp ((h_sub.map _).nodup h_nodup)
 
 /-- Under RR on a well-formed stream, with job `x` on the CPU and job `p` queued behind `pre`
 after step `t`, no job ahead of `p` has `p`'s id. -/
@@ -590,12 +577,9 @@ theorem rr_ids_ahead_ne {quantum : ℕ} {arrival_stream : ℕ → List Aperiodic
     {pre suf : List AperiodicProcess}
     (h_run : (runStepsRR quantum arrival_stream t).sched.running = some x)
     (h_ready : (runStepsRR quantum arrival_stream t).sched.ready = pre ++ p :: suf) :
-    x.id ≠ p.id ∧ ∀ q ∈ pre, q.id ≠ p.id := by
-  have h := ids_nodup_of_running_of_ready_eq ((runRR_conservesJobsAtEveryStep
+    x.id ≠ p.id ∧ ∀ q ∈ pre, q.id ≠ p.id :=
+  ids_ahead_ne_of_running_of_ready_eq ((runRR_conservesJobsAtEveryStep
     quantum arrival_stream).inSystem_ids_nodup h_wf t) h_run h_ready
-  simp only [List.map_cons, List.nodup_cons, List.mem_cons, List.mem_map, not_or,
-    not_exists, not_and] at h
-  exact ⟨h.1.1, fun q hq h_eq => h.2.1 q hq h_eq⟩
 
 /-- **RR serves the slices ahead, then the job.**  With a positive quantum, after step `t`
 let job `x` be on the CPU and job `p` wait behind `pre`, none of them with `p`'s id.  Then
@@ -830,7 +814,9 @@ theorem rr_length_jobsAhead_le {quantum : ℕ} {arrival_stream : ℕ → List Ap
 /-- **The textbook Round Robin guarantee.** With a positive quantum, on a well-formed stream,
 a job waits at most one quantum for each other job released by its arrival: if `n` jobs have
 been released by time `a`, a job released at time `a` has response time at most
-`(n - 1) * quantum`. -/
+`(n - 1) * quantum`.  The textbook `n` counts the jobs in the system, which here is at most
+the jobs released by time `a`; the sharp form counts only the jobs ahead of the job
+(`rr_hasResponseTime_le_length_jobsAhead_mul_quantum`). -/
 theorem rr_hasResponseTime_le_length_arrivedBy_sub_one_mul_quantum {quantum : ℕ}
     (hq : 0 < quantum) {arrival_stream : ℕ → List AperiodicProcess}
     (h_wf : WellFormedStream arrival_stream) {p : AperiodicProcess} {a : ℕ}
@@ -839,5 +825,28 @@ theorem rr_hasResponseTime_le_length_arrivedBy_sub_one_mul_quantum {quantum : �
     r ≤ ((arrivedBy arrival_stream a).length - 1) * quantum :=
   (rr_hasResponseTime_le_length_jobsAhead_mul_quantum hq h_wf hp h).trans
     (Nat.mul_le_mul_right _ (rr_length_jobsAhead_le h_wf hp))
+
+/-! ## Sanity checks -/
+
+/-- Under RR with quantum 2, `lateArrivalsStream` gives job 3 response time 2: after step 2 job 2
+has just been dispatched (job 1 was preempted behind job 3), so only job 2's first slice,
+`min 2 2`, is ahead of job 3 (`rr_isFirstDispatchAt_add_remainingSlicesAhead`). -/
+example :
+    remainingSlicesAhead 2 (runStepsRR 2 lateArrivalsStream 2) ⟨3, 2, 1, 1, by omega⟩ = 2 ∧
+    IsFirstDispatchAt (scheduleOfRun (runRR 2 lateArrivalsStream)) 3 4 := by
+  unfold IsFirstDispatchAt
+  decide
+
+/-- A preemption inside the counted slices: under RR with quantum 2 on
+`longJobThenTwoUnitJobsStream`, after step 1 job 1 has used 1 tick of its slice and has 4
+left, and jobs 2 and 3 wait.  Job 3's response time is `min (2 - 1) 4 + min 2 1 = 2`: job 1
+is preempted in step 2 behind job 3, job 2 completes in step 3, and job 3 is dispatched
+then. -/
+example :
+    remainingSlicesAhead 2 (runStepsRR 2 longJobThenTwoUnitJobsStream 1)
+      ⟨3, 1, 1, 1, by omega⟩ = 2 ∧
+    IsFirstDispatchAt (scheduleOfRun (runRR 2 longJobThenTwoUnitJobsStream)) 3 3 := by
+  unfold IsFirstDispatchAt
+  decide
 
 end ResponseTime

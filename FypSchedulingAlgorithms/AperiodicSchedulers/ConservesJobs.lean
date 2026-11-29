@@ -32,7 +32,8 @@ job-conserving step function (`runSteps_conservesJobsAtEveryStep`) and every Rou
 after every step of such a run the jobs in the system are exactly the released jobs its
 schedule has not finished (`unfinished`), each as the schedule leaves it (`jobAt`: its burst
 less the ticks it has had).  In particular no two jobs in the system share an id
-(`ConservesJobsAtEveryStep.inSystem_ids_nodup`).
+(`ConservesJobsAtEveryStep.inSystem_ids_nodup`), so no job ahead of a queued job has its id
+(`ids_nodup_of_running_of_ready_eq`, `ids_ahead_ne_of_running_of_ready_eq`).
 
 The invariant is what the bridge from runs to admissible schedules rests on
 (`ConvoyEffect/Optimality/Schedules`), and what the response-time results use to tell the
@@ -342,3 +343,29 @@ theorem ConservesJobsAtEveryStep.inSystem_ids_nodup {run : ℕ → SchedState}
   exact (List.filter_sublist.map _).nodup (h_wf.ids_nodup t)
 
 end RunInvariant
+
+/-! ## Telling the jobs ahead of a job apart from it -/
+
+/-- In a state whose jobs in the system have distinct ids, with job `x` on the CPU and job
+`p` queued behind `pre`, the jobs `x`, `p` and those of `pre` have distinct ids. -/
+theorem ids_nodup_of_running_of_ready_eq {s : SchedState}
+    (h_nodup : ((inSystem s).map (·.id)).Nodup) {x p : AperiodicProcess}
+    {pre suf : List AperiodicProcess} (h_run : s.running = some x)
+    (h_ready : s.ready = pre ++ p :: suf) : ((x :: p :: pre).map (·.id)).Nodup := by
+  simp only [inSystem, h_ready, h_run, Option.toList_some] at h_nodup
+  have h_sub : List.Sublist (pre ++ [p] ++ [x]) (pre ++ p :: suf ++ [x]) :=
+    ((List.singleton_sublist.mpr (List.mem_cons_self ..)).append_left pre).append_right _
+  have h_perm : List.Perm (pre ++ [p] ++ [x]) (x :: p :: pre) :=
+    List.perm_append_comm.trans ((List.perm_append_singleton p pre).cons x)
+  exact (h_perm.map _).nodup_iff.mp ((h_sub.map _).nodup h_nodup)
+
+/-- In a state whose jobs in the system have distinct ids, with job `x` on the CPU and job
+`p` queued behind `pre`, no job ahead of `p` has `p`'s id. -/
+theorem ids_ahead_ne_of_running_of_ready_eq {s : SchedState}
+    (h_nodup : ((inSystem s).map (·.id)).Nodup) {x p : AperiodicProcess}
+    {pre suf : List AperiodicProcess} (h_run : s.running = some x)
+    (h_ready : s.ready = pre ++ p :: suf) : x.id ≠ p.id ∧ ∀ q ∈ pre, q.id ≠ p.id := by
+  have h := ids_nodup_of_running_of_ready_eq h_nodup h_run h_ready
+  simp only [List.map_cons, List.nodup_cons, List.mem_cons, List.mem_map, not_or,
+    not_exists, not_and] at h
+  exact ⟨h.1.1, fun q hq h_eq => h.2.1 q hq h_eq⟩

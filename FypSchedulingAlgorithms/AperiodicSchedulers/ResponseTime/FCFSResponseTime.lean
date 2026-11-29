@@ -317,6 +317,17 @@ theorem fcfs_running_after_work_ahead_and_not_before {arrival_stream : ℕ → L
           (h_pre y (List.mem_cons_self ..)) (fun q hq => h_pre q (List.mem_cons_of_mem _ hq))
           (by simp only [List.map_cons, List.sum_cons] at h_n; omega)
 
+/-- Under FCFS on a well-formed stream, with job `x` on the CPU and job `p` queued behind
+`pre` after step `t`, no job ahead of `p` has `p`'s id. -/
+theorem fcfs_ids_ahead_ne {arrival_stream : ℕ → List AperiodicProcess}
+    (h_wf : WellFormedStream arrival_stream) {t : ℕ} {x p : AperiodicProcess}
+    {pre suf : List AperiodicProcess}
+    (h_run : (runSteps arrival_stream stepFCFS t).running = some x)
+    (h_ready : (runSteps arrival_stream stepFCFS t).ready = pre ++ p :: suf) :
+    x.id ≠ p.id ∧ ∀ q ∈ pre, q.id ≠ p.id :=
+  ids_ahead_ne_of_running_of_ready_eq ((runSteps_conservesJobsAtEveryStep
+    stepFCFS_conservesJobs arrival_stream).inSystem_ids_nodup h_wf t) h_run h_ready
+
 /-- **FCFS response time on any well-formed stream.** FCFS first puts job `p`, released at
 time `a`, on the CPU after step `a + remainingWorkAhead s p`, where `s` is the state after
 step `a`: it runs the job on the CPU and the jobs queued ahead of `p` to completion, and
@@ -331,20 +342,12 @@ theorem fcfs_isFirstDispatchAt_add_remainingWorkAhead
   have h_before : ∀ t' < a, runSchedule stepFCFS arrival_stream t' ≠ some p.id :=
     fun t' ht' h => by have := fcfs_arrival_le_of_runSchedule_eq_some h_wf hp h; omega
   rcases FCFSStarvation.arrived_is_ready_or_running arrival_stream a p hp h_wf with
-    ⟨pre, suf, h_ready, h_notin⟩ | h_run
+    ⟨pre, suf, h_ready, -⟩ | h_run
   · -- `p` waits behind `pre`, and some job `x` is on the CPU
     obtain ⟨x, h_run⟩ := FCFSStarvation.ready_nonempty_implies_running_nonempty arrival_stream a
       (by simp [h_ready])
     -- the jobs in the system have distinct ids, so none ahead of `p` has its id
-    have h_nodup := (runSteps_conservesJobsAtEveryStep
-      stepFCFS_conservesJobs arrival_stream).inSystem_ids_nodup h_wf a
-    simp only [inSystem, h_ready, h_run, Option.toList_some] at h_nodup
-    rw [List.map_append, List.nodup_append] at h_nodup
-    obtain ⟨h_queue, -, h_disj⟩ := h_nodup
-    rw [List.map_append, List.nodup_append] at h_queue
-    have hx : x.id ≠ p.id := fun h_eq => h_disj p.id (by simp) x.id (by simp) h_eq.symm
-    have h_pre : ∀ q ∈ pre, q.id ≠ p.id := fun q hq =>
-      h_queue.2.2 q.id (List.mem_map_of_mem hq) p.id (by simp)
+    obtain ⟨hx, h_pre⟩ := fcfs_ids_ahead_ne h_wf h_run h_ready
     have h_W : remainingWorkAhead (runSteps arrival_stream stepFCFS a) p =
         x.remaining + (pre.map (·.remaining)).sum := by
       rw [remainingWorkAhead, if_neg (by simpa [h_run] using hx), h_run, h_ready,
@@ -375,15 +378,7 @@ theorem fcfs_hasResponseTime_remainingWorkAhead {arrival_stream : ℕ → List A
   rw [HasResponseTime, h_wf.consistent p a hp]
   exact fcfs_isFirstDispatchAt_add_remainingWorkAhead h_wf hp
 
-/-- A sanity check of `fcfs_isFirstDispatchAt_add_remainingWorkAhead`: job 1 (burst 3) at
-time 0, job 2 (burst 2) at time 1, job 3 (burst 1) at time 2, and job 4 (burst 1) at time 10,
-when the CPU is idle again. -/
-def lateArrivalsStream : ℕ → List AperiodicProcess
-  | 0 => [⟨1, 0, 3, 3, by omega⟩]
-  | 1 => [⟨2, 1, 2, 2, by omega⟩]
-  | 2 => [⟨3, 2, 1, 1, by omega⟩]
-  | 10 => [⟨4, 10, 1, 1, by omega⟩]
-  | _ => []
+/-! ### Sanity checks on `lateArrivalsStream` -/
 
 /-- After step 1 job 1 has 2 ticks left and job 2 waits right behind it: job 2's response
 time is 2, so FCFS first dispatches it at step 3. -/
@@ -406,15 +401,6 @@ it: no work ahead, response time 0. -/
 example :
     remainingWorkAhead (runSteps lateArrivalsStream stepFCFS 10) ⟨4, 10, 1, 1, by omega⟩ = 0 ∧
     IsFirstDispatchAt (runSchedule stepFCFS lateArrivalsStream) 4 10 := by
-  unfold IsFirstDispatchAt
-  decide
-
-/-- Under RR with quantum 2 the same stream gives job 3 response time 2: after step 2 job 2
-has just been dispatched (job 1 was preempted behind job 3), so only job 2's first slice,
-`min 2 2`, is ahead of job 3 (`rr_isFirstDispatchAt_add_remainingSlicesAhead`). -/
-example :
-    remainingSlicesAhead 2 (runStepsRR 2 lateArrivalsStream 2) ⟨3, 2, 1, 1, by omega⟩ = 2 ∧
-    IsFirstDispatchAt (scheduleOfRun (runRR 2 lateArrivalsStream)) 3 4 := by
   unfold IsFirstDispatchAt
   decide
 
