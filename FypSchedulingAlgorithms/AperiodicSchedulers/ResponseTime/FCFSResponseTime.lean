@@ -24,10 +24,11 @@ a whole burst, and RR first dispatches every job of the batch exactly when FCFS 
 (`rr_allArrivalsAtZero_isFirstDispatchAt_iff_fcfs_of_large_quantum`).  With a smaller
 quantum RR's first dispatch step is no later (`rr_allArrivalsAtZero_firstDispatch_mono`).
 
-That holds on any stream: once every job's work fits in a quantum, RR never preempts, so
-its run *is* the FCFS run (`runRR_eq_runSteps_stepFCFS_of_remaining_le_quantum`; on a
-well-formed stream, a quantum that covers every burst:
-`runRR_eq_runSteps_stepFCFS_of_large_quantum`), and the two first dispatch every job at the
+Beyond batches: on any stream on which every job arrives with at most `quantum` ticks of
+work, RR never preempts, so its run *is* the FCFS run
+(`runRR_eq_runSteps_stepFCFS_of_remaining_le_quantum`; on a well-formed stream, a quantum
+that covers every burst: `runRR_eq_runSteps_stepFCFS_of_large_quantum`).  So on a
+well-formed stream whose bursts the quantum covers, the two first dispatch every job at the
 same step (`rr_isFirstDispatchAt_iff_fcfs_of_large_quantum`,
 `rr_hasResponseTime_iff_fcfs_of_large_quantum`).  The batch theorem is its special case.
 
@@ -445,7 +446,8 @@ theorem runRR_eq_runSteps_stepFCFS_of_remaining_le_quantum {quantum : ℕ}
 
 /-- **RR with a large quantum is FCFS, on a well-formed stream.** If the quantum covers the
 burst of every job of a well-formed stream, Round Robin's run is the FCFS run: jobs arrive
-untouched, so their work is their burst. -/
+untouched, so their work is their burst.  Of well-formedness only `WellFormedStream.fresh`
+is used; `runRR_eq_runSteps_stepFCFS_of_remaining_le_quantum` needs none. -/
 theorem runRR_eq_runSteps_stepFCFS_of_large_quantum {quantum : ℕ}
     {arrival_stream : ℕ → List AperiodicProcess} (h_wf : WellFormedStream arrival_stream)
     (h_large : ∀ t, ∀ p ∈ arrival_stream t, p.burst ≤ quantum) (t : ℕ) :

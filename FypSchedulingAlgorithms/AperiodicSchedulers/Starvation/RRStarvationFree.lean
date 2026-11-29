@@ -734,7 +734,7 @@ theorem exists_running_of_mem_arrival_stream
 /-- **Main theorem.** Round Robin is starvation-free: under a well-formed arrival
 stream, every process that ever arrives is eventually found in `completed`
 (matched by `id`). Combines `arrived_is_ready_or_running`,
-`ready_eventually_runs`, and `running_puts_at_back_or_completes`.
+`exists_running_of_ready_or_running`, and `running_puts_at_back_or_completes`.
 
 Unlike a non-preemptive scheduler, a process here need not run straight to
 completion once dispatched: quantum expiry can send it back to the queue. The

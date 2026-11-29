@@ -41,10 +41,11 @@ On any well-formed stream, and for every quantum, every job has a response time
 starvation-free, so the job reaches the CPU, and it never runs before it arrives
 (`rr_arrival_le_of_scheduleOfRun_eq_some`).
 
-When every job's remaining work fits in what is left of its slice
-(`RemainingWorkFitsInSlice`), RR never preempts; on a stream whose jobs each arrive with at
-most `quantum` ticks of work this holds at every step (`runStepsRR_remainingWorkFitsInSlice`).
-`FCFSResponseTime` uses it to show RR with a large quantum is FCFS.
+When every waiting job has at most `quantum` ticks of work left and the running job's work
+left fits in what is left of its current slice (`RemainingWorkFitsInSlice`), RR never
+preempts.  On a stream whose jobs each arrive with at most `quantum` ticks of work this holds
+at every step (`runStepsRR_remainingWorkFitsInSlice`), and `FCFSResponseTime` uses it to show
+RR with a large quantum is FCFS.
 -/
 
 namespace ResponseTime
@@ -161,8 +162,9 @@ theorem runStepsRR_allArrivalsAtZero_succ (quantum : ℕ) (l : List AperiodicPro
 /-- In Round Robin state `rs`, **the remaining work fits in the slice**: every waiting job
 has at most `quantum` ticks of work left, and the running job's work left fits in what is
 left of its current slice (`ticksUsed + remaining ≤ quantum`).  Then the running job
-finishes before its quantum expires, so RR never preempts (`stepRR_remainingWorkFitsInSlice`;
-`stepRR_eq_stepFCFS_of_remainingWorkFitsInSlice` in `FCFSResponseTime`). -/
+finishes before its quantum expires, so RR never preempts and steps like FCFS
+(`stepRR_sched_eq_stepFCFS_of_remainingWorkFitsInSlice` in `FCFSResponseTime`), and the next
+state satisfies it again (`stepRR_remainingWorkFitsInSlice`). -/
 def RemainingWorkFitsInSlice (quantum : ℕ) (rs : RRState) : Prop :=
   (∀ q ∈ rs.sched.ready, q.remaining ≤ quantum) ∧
     ∀ p, rs.sched.running = some p → rs.ticksUsed + p.remaining ≤ quantum
@@ -185,28 +187,37 @@ theorem stepRR_remainingWorkFitsInSlice {quantum : ℕ} {rs : RRState}
     (h : RemainingWorkFitsInSlice quantum rs) :
     RemainingWorkFitsInSlice quantum (stepRR quantum rs) := by
   obtain ⟨h_ready, h_run⟩ := h
+  -- the step empties the CPU and the queue
+  have h_empty : (stepRR quantum rs).sched.running = none →
+      (stepRR quantum rs).sched.ready = [] →
+      RemainingWorkFitsInSlice quantum (stepRR quantum rs) :=
+    fun h1 h2 => ⟨by simp [h2], by simp [h1]⟩
+  -- the step dispatches the head `nx` of the queue with a fresh slice, and `ps` waits
+  have h_dispatched : ∀ nx ps, rs.sched.ready = nx :: ps →
+      (stepRR quantum rs).sched.running = some nx → (stepRR quantum rs).sched.ready = ps →
+      (stepRR quantum rs).ticksUsed = 0 →
+      RemainingWorkFitsInSlice quantum (stepRR quantum rs) := by
+    intro nx ps h_q h1 h2 h3
+    refine ⟨fun q hq => h_ready q (by rw [h_q]; exact List.mem_cons_of_mem _ (h2 ▸ hq)),
+      fun p' hp' => ?_⟩
+    rw [h1, Option.some.injEq] at hp'
+    rw [h3, ← hp']
+    simpa using h_ready nx (by simp [h_q])
   rcases h_r : rs.sched.running with _ | p
   · rcases h_q : rs.sched.ready with _ | ⟨nx, ps⟩
     · obtain ⟨h1, h2⟩ := stepRR_idle quantum rs h_r h_q
-      exact ⟨by simp [h2], by simp [h1]⟩
+      exact h_empty h1 h2
     · obtain ⟨h1, h2, h3⟩ := stepRR_dispatch quantum rs nx ps h_r h_q
-      refine ⟨fun q hq => h_ready q (by rw [h_q]; exact List.mem_cons_of_mem _ (h2 ▸ hq)),
-        fun p' hp' => ?_⟩
-      rw [h1, Option.some.injEq] at hp'
-      rw [h3, ← hp']
-      simpa using h_ready nx (by simp [h_q])
+      exact h_dispatched nx ps h_q h1 h2 h3
   · have hp := h_run p h_r
     by_cases h_done : p.remaining ≤ 1
     · rcases h_q : rs.sched.ready with _ | ⟨nx, ps⟩
       · obtain ⟨h1, h2⟩ := stepRR_complete_idle quantum rs p h_r h_done h_q
-        exact ⟨by simp [h2], by simp [h1]⟩
+        exact h_empty h1 h2
       · obtain ⟨h1, h2, h3⟩ := stepRR_complete quantum rs p nx ps h_r h_done h_q
-        refine ⟨fun q hq => h_ready q (by rw [h_q]; exact List.mem_cons_of_mem _ (h2 ▸ hq)),
-          fun p' hp' => ?_⟩
-        rw [h1, Option.some.injEq] at hp'
-        rw [h3, ← hp']
-        simpa using h_ready nx (by simp [h_q])
-    · obtain ⟨h1, h2, h3⟩ := stepRR_tick quantum rs p h_r h_done (by omega)
+        exact h_dispatched nx ps h_q h1 h2 h3
+    · -- the running job keeps the CPU: one tick less work, one tick more of its slice
+      obtain ⟨h1, h2, h3⟩ := stepRR_tick quantum rs p h_r h_done (by omega)
       refine ⟨fun q hq => h_ready q (h2 ▸ hq), fun p' hp' => ?_⟩
       rw [h1, Option.some.injEq] at hp'
       rw [h3, ← hp']
