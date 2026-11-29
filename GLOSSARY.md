@@ -85,7 +85,7 @@ built. `none` means "nothing to dispatch".
 
 **Non-preemptive state-select policy.** A `select : SchedState → Option AperiodicProcess` run by
 `stepNonPreemptiveStateSelect` (`runStateSelect` for its run) that only ever picks a waiting job
-(`DrawsFromReadyQueue`, `ConvoyEffect/Optimality/NoOptimalNonPreemptiveOnEveryStream.lean`). It sees the
+(`DrawsFromReadyQueue`, `AperiodicSchedulers/ConservesJobs.lean`). It sees the
 current state, including the bursts of jobs that have arrived, but not future arrivals; that
 comes from its type, not from `DrawsFromReadyQueue`. It may **idle on purpose**, returning
 `none` while jobs wait. Every `stepNonPreemptive sel` is one (`stepNonPreemptive_eq_stateSelect`).
@@ -114,14 +114,14 @@ A job that keeps the CPU is not dispatched again.
 (`runSteps_ready_nil_of_idle`), and so are FCFS and SJF (`idle_implies_empty_ready`).
 State-select policies that idle on purpose are not.
 
-**Job-conserving.** `ConservesJobs` (`PreemptiveRuns.lean`, `ConvoyEffect/Optimality/Schedules.lean`). A
+**Job-conserving.** `ConservesJobs` (`PreemptiveRuns.lean`, `AperiodicSchedulers/ConservesJobs.lean`). A
 step neither invents nor loses jobs: the jobs in the system afterwards are those before, with
 the running job ticked and dropped exactly when it finished. **Not the same as
 work-conserving:** a state-select policy that idles on purpose is job-conserving but not
 work-conserving. Job conservation is what makes a run an admissible schedule.
 
 **Conserves jobs at every step.** `ConservesJobsAtEveryStep arrival_stream run`
-(`ConvoyEffect/Optimality/Schedules.lean`). The same property asked of a run instead of a step
+(`AperiodicSchedulers/ConservesJobs.lean`). The same property asked of a run instead of a step
 function: after step 0 the jobs in the system are the arrivals of time 0, and after step `t + 1`
 they are those after step `t` plus the arrivals of time `t + 1`, with the running job ticked and
 dropped exactly when it finished. The run of a job-conserving step has it
@@ -197,7 +197,9 @@ run follows (the id of the job on the CPU after each step); `runSchedule step ar
 the same for the run of a step function. For a run that conserves jobs at every step (every
 job-conserving step function, Round Robin) it is admissible, and the run waits what the schedule
 waits (`ConservesJobsAtEveryStep.runWait_eq_schedWait`, `runWait_eq_schedWait`). The invariant
-behind this is `ConservesJobsAtEveryStep.inSystem_perm` (step-level corollary `inSystem_perm`).
+behind this is `ConservesJobsAtEveryStep.inSystem_perm` (`AperiodicSchedulers/ConservesJobs.lean`;
+step-level corollary `inSystem_perm`), which also shows that the jobs in the system have
+distinct ids (`ConservesJobsAtEveryStep.inSystem_ids_nodup`).
 
 **Optimal.** Weak: waits *no longer than* (`≤`) every competitor in the stated class. The class
 is always stated (non-preemptive state-select policies, admissible schedules, fixed

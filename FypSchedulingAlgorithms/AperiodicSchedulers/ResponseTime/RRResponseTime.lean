@@ -8,7 +8,7 @@ import FypSchedulingAlgorithms.AperiodicSchedulers.AperiodicStep
 import FypSchedulingAlgorithms.ProcessSimpLemmas
 import FypSchedulingAlgorithms.SchedStateSimpLemmas
 import FypSchedulingAlgorithms.AperiodicSchedulers.Starvation.RRStarvationFree
-import FypSchedulingAlgorithms.AperiodicSchedulers.ConvoyEffect.Optimality.Schedules
+import FypSchedulingAlgorithms.AperiodicSchedulers.ConservesJobs
 
 /-! # Round Robin response time
 
@@ -573,10 +573,10 @@ def jobsAhead (s : SchedState) (p : AperiodicProcess) : List AperiodicProcess :=
 /-- In a state whose jobs in the system have distinct ids, with job `x` on the CPU and job
 `p` queued behind `pre`, the jobs `x`, `p` and those of `pre` have distinct ids. -/
 theorem ids_nodup_of_running_of_ready_eq {s : SchedState}
-    (h_nodup : ((ConvoyEffect.inSystem s).map (·.id)).Nodup) {x p : AperiodicProcess}
+    (h_nodup : ((inSystem s).map (·.id)).Nodup) {x p : AperiodicProcess}
     {pre suf : List AperiodicProcess} (h_run : s.running = some x)
     (h_ready : s.ready = pre ++ p :: suf) : ((x :: p :: pre).map (·.id)).Nodup := by
-  simp only [ConvoyEffect.inSystem, h_ready, h_run, Option.toList_some] at h_nodup
+  simp only [inSystem, h_ready, h_run, Option.toList_some] at h_nodup
   have h_sub : List.Sublist (pre ++ [p] ++ [x]) (pre ++ p :: suf ++ [x]) :=
     ((List.singleton_sublist.mpr (List.mem_cons_self ..)).append_left pre).append_right _
   have h_perm : List.Perm (pre ++ [p] ++ [x]) (x :: p :: pre) :=
@@ -591,7 +591,7 @@ theorem rr_ids_ahead_ne {quantum : ℕ} {arrival_stream : ℕ → List Aperiodic
     (h_run : (runStepsRR quantum arrival_stream t).sched.running = some x)
     (h_ready : (runStepsRR quantum arrival_stream t).sched.ready = pre ++ p :: suf) :
     x.id ≠ p.id ∧ ∀ q ∈ pre, q.id ≠ p.id := by
-  have h := ids_nodup_of_running_of_ready_eq ((ConvoyEffect.runRR_conservesJobsAtEveryStep
+  have h := ids_nodup_of_running_of_ready_eq ((runRR_conservesJobsAtEveryStep
     quantum arrival_stream).inSystem_ids_nodup h_wf t) h_run h_ready
   simp only [List.map_cons, List.nodup_cons, List.mem_cons, List.mem_map, not_or,
     not_exists, not_and] at h
@@ -807,7 +807,7 @@ theorem rr_length_jobsAhead_le {quantum : ℕ} {arrival_stream : ℕ → List Ap
       rw [jobsAhead, if_neg (by simpa [h_run] using hx), h_run, h_ready,
         takeWhile_append_cons (by simpa using h_pre) (by simp)]
       rfl
-    have h_nodup := ids_nodup_of_running_of_ready_eq ((ConvoyEffect.runRR_conservesJobsAtEveryStep
+    have h_nodup := ids_nodup_of_running_of_ready_eq ((runRR_conservesJobsAtEveryStep
       quantum arrival_stream).inSystem_ids_nodup h_wf a) h_run h_ready
     -- `x`, `p` and the jobs of `pre` have the ids of released jobs
     have h_prov := RRStarvation.system_provenance arrival_stream a quantum

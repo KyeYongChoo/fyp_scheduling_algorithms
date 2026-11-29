@@ -6,7 +6,7 @@ Authors: Choo Kye Yong
 import FypSchedulingAlgorithms.AperiodicSchedulers.ResponseTime.RRResponseTime
 import FypSchedulingAlgorithms.AperiodicSchedulers.NonPreemptiveLemmas
 import FypSchedulingAlgorithms.AperiodicSchedulers.Starvation.FCFSStarvationFree
-import FypSchedulingAlgorithms.AperiodicSchedulers.ConvoyEffect.Optimality.Schedules
+import FypSchedulingAlgorithms.AperiodicSchedulers.ConservesJobs
 import FypSchedulingAlgorithms.RunStepsLemmas
 
 /-! # FCFS response time, and RR with a large quantum
@@ -47,7 +47,7 @@ the job on the CPU plus that of the jobs queued ahead of `p`, or 0 if `p` is on 
 (`fcfs_isFirstDispatchAt_add_remainingWorkAhead`, `fcfs_hasResponseTime_remainingWorkAhead`).
 The step-by-step argument is `fcfs_running_after_work_ahead_and_not_before`; that the jobs
 ahead of `p` are not `p` comes from the run invariant that the jobs in the system have distinct ids
-(`ConvoyEffect.ConservesJobsAtEveryStep.inSystem_ids_nodup`).
+(`ConservesJobsAtEveryStep.inSystem_ids_nodup`).
 -/
 
 namespace ResponseTime
@@ -336,9 +336,9 @@ theorem fcfs_isFirstDispatchAt_add_remainingWorkAhead
     obtain ⟨x, h_run⟩ := FCFSStarvation.ready_nonempty_implies_running_nonempty arrival_stream a
       (by simp [h_ready])
     -- the jobs in the system have distinct ids, so none ahead of `p` has its id
-    have h_nodup := (ConvoyEffect.runSteps_conservesJobsAtEveryStep
-      ConvoyEffect.stepFCFS_conservesJobs arrival_stream).inSystem_ids_nodup h_wf a
-    simp only [ConvoyEffect.inSystem, h_ready, h_run, Option.toList_some] at h_nodup
+    have h_nodup := (runSteps_conservesJobsAtEveryStep
+      stepFCFS_conservesJobs arrival_stream).inSystem_ids_nodup h_wf a
+    simp only [inSystem, h_ready, h_run, Option.toList_some] at h_nodup
     rw [List.map_append, List.nodup_append] at h_nodup
     obtain ⟨h_queue, -, h_disj⟩ := h_nodup
     rw [List.map_append, List.nodup_append] at h_queue
