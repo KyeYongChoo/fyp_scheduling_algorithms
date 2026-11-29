@@ -171,9 +171,12 @@ never before. It is a predicate on schedules, so it covers every scheduler throu
 stream has one (`fcfs_exists_hasResponseTime`, `rr_exists_hasResponseTime`). Under FCFS it is
 the work ahead of the job in the state after the step that releases it: the remaining work of
 the job on the CPU and of the jobs queued ahead (`remainingWorkAhead`,
-`fcfs_hasResponseTime_remainingWorkAhead`). **Turnaround** is the time until a job completes.
-Neither waiting nor turnaround time is monotone in RR's quantum, but on a batch response time
-is (`rr_allArrivalsAtZero_firstDispatch_mono`,
+`fcfs_hasResponseTime_remainingWorkAhead`); under RR with a positive quantum it is one slice
+for each job ahead (`remainingSlicesAhead`, `rr_hasResponseTime_remainingSlicesAhead`), so at
+most `(n - 1) * quantum` with `n` jobs released by then
+(`rr_hasResponseTime_le_length_arrivedBy_sub_one_mul_quantum`). **Turnaround** is the time
+until a job completes. Neither waiting nor turnaround time is monotone in RR's quantum, but on
+a batch response time is (`rr_allArrivalsAtZero_firstDispatch_mono`,
 `ResponseTime/RRResponseTime.lean`).
 
 ## Comparing schedulers

@@ -409,6 +409,15 @@ example :
   unfold IsFirstDispatchAt
   decide
 
+/-- Under RR with quantum 2 the same stream gives job 3 response time 2: after step 2 job 2
+has just been dispatched (job 1 was preempted behind job 3), so only job 2's first slice,
+`min 2 2`, is ahead of job 3 (`rr_isFirstDispatchAt_add_remainingSlicesAhead`). -/
+example :
+    remainingSlicesAhead 2 (runStepsRR 2 lateArrivalsStream 2) ⟨3, 2, 1, 1, by omega⟩ = 2 ∧
+    IsFirstDispatchAt (scheduleOfRun (runRR 2 lateArrivalsStream)) 3 4 := by
+  unfold IsFirstDispatchAt
+  decide
+
 /-! ## Round Robin with a large quantum -/
 
 /-- **RR that never preempts steps like FCFS.** When the remaining work fits in the slice

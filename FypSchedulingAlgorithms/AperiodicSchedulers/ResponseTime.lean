@@ -23,10 +23,14 @@ every job eventually runs (`Starvation/`).
 
 2. **`RRResponseTime` -- Round Robin.**  On every well-formed stream, for every quantum,
    every job has a response time (`rr_exists_arrival_le_isFirstDispatchAt`,
-   `rr_exists_hasResponseTime`).  On a batch, job `i` is first dispatched at step
-   `sumOfFirstSlicesAhead quantum l i`, the sum of the first-round slices ahead of it
-   (`rr_allArrivalsAtZero_isFirstDispatchAt`), and this step is monotone in the quantum
-   (`rr_allArrivalsAtZero_firstDispatch_mono`).
+   `rr_exists_hasResponseTime`).  With a positive quantum it is the CPU time RR gives the
+   jobs ahead of it in the state after the step that releases it, one slice each
+   (`remainingSlicesAhead`, `rr_isFirstDispatchAt_add_remainingSlicesAhead`), so at most
+   `(n - 1) * quantum` with `n` jobs released by then
+   (`rr_hasResponseTime_le_length_arrivedBy_sub_one_mul_quantum`).  On a batch, job `i`
+   is first dispatched at step `sumOfFirstSlicesAhead quantum l i`, the sum of the
+   first-round slices ahead of it (`rr_allArrivalsAtZero_isFirstDispatchAt`), and this
+   step is monotone in the quantum (`rr_allArrivalsAtZero_firstDispatch_mono`).
 
 3. **`FCFSResponseTime` -- FCFS, and RR with a large quantum.**  On every well-formed stream
    every job has a response time (`fcfs_exists_arrival_le_isFirstDispatchAt`,
