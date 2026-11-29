@@ -164,6 +164,11 @@ theorem stepNonPreemptiveStateSelect_conservesJobs {select : SchedState → Opti
     · have h0 : 0 < b.remaining - 1 := by omega
       simp [h0]
 
+/-- **FCFS conserves jobs**: it is the state-select policy `fcfsStateSelect`, which only
+dispatches the head of the queue. -/
+theorem stepFCFS_conservesJobs : ConservesJobs stepFCFS :=
+  stepNonPreemptiveStateSelect_conservesJobs fcfsStateSelect_drawsFromReadyQueue
+
 /-! ## Facts about schedules -/
 
 /-- On a well-formed stream, two jobs released by time `t` with the same id are
@@ -408,6 +413,16 @@ theorem ConservesJobsAtEveryStep.inSystem_perm {run : ℕ → SchedState}
       simp only [Option.toList_some]
       rw [h_tf]
       exact List.perm_append_comm.trans (h_ready.append_left _)
+
+/-- **No two jobs in the system share an id.** After every step of a run that conserves
+jobs at every step, on a well-formed stream, the jobs waiting or on the CPU have distinct
+ids: they are released jobs (`inSystem_perm`), and no id is released twice. -/
+theorem ConservesJobsAtEveryStep.inSystem_ids_nodup {run : ℕ → SchedState}
+    (h_run : ConservesJobsAtEveryStep arrival_stream run)
+    (h_wf : WellFormedStream arrival_stream) (t : ℕ) :
+    ((inSystem (run t)).map (·.id)).Nodup := by
+  rw [((h_run.inSystem_perm h_wf t).map _).nodup_iff, List.map_map]
+  exact (List.filter_sublist.map _).nodup (h_wf.ids_nodup t)
 
 /-- **A run that conserves jobs at every step is an admissible schedule**: it only ever runs a
 released job with work left. -/
