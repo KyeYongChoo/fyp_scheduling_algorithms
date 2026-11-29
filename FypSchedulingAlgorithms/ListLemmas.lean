@@ -16,7 +16,9 @@ General facts about lists: their statements mention nothing about scheduling
   below the fold over a prefix (`foldl_ge_init`, `foldl_prefix_le`; currently
   unused).
 * Ready-queue facts, used by the Starvation files: a member splits a list at
-  its first occurrence (`mem_split_canonical`), and taking the head off either
+  its first occurrence (`mem_split_canonical`); `takeWhile` stops at the first
+  element that fails its test (`takeWhile_append_cons`; used by the ResponseTime
+  files for the jobs queued ahead of a job); and taking the head off either
   removes that member or shortens the split before it (`erase_head_split`); a
   per-element invariant survives a dispatch or a preemption
   (`dispatch_preserves`, `expire_swap_preserves`).
@@ -87,6 +89,17 @@ theorem mem_split_canonical {α} {l : List α} {p : α} (h : p ∈ l) :
         · exact h'
       obtain ⟨pre, suf, h_split, h_notin⟩ := ih h_tl
       exact ⟨hd :: pre, suf, by rw [h_split]; rfl, by simp [h_notin, Ne.symm h_eq]⟩
+
+/-- `takeWhile` stops at the first element that fails its test: if every element of `pre`
+passes `P` and `p` fails it, `takeWhile P` of `pre ++ p :: suf` is `pre`. -/
+theorem takeWhile_append_cons {α} {P : α → Bool} {pre suf : List α} {p : α}
+    (h_pre : ∀ q ∈ pre, P q = true) (h_p : P p = false) :
+    (pre ++ p :: suf).takeWhile P = pre := by
+  induction pre with
+  | nil => simp [h_p]
+  | cons q pre ih =>
+    rw [List.cons_append, List.takeWhile_cons_of_pos (h_pre q List.mem_cons_self),
+      ih (fun q' hq' => h_pre q' (List.mem_cons_of_mem _ hq'))]
 
 /-- Removing the head of a list `hd :: rest` that canonically decomposes as
 `pre ++ p :: suf` (`p ∉ pre`) either removes `p` itself (when `pre = []` and

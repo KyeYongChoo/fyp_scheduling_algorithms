@@ -45,8 +45,8 @@ gets ahead.  So job `p`, released at time `a`, is first dispatched after step
 where `s` is the state after step `a` and `remainingWorkAhead s p` is the remaining work of
 the job on the CPU plus that of the jobs queued ahead of `p`, or 0 if `p` is on the CPU
 (`fcfs_isFirstDispatchAt_add_remainingWorkAhead`, `fcfs_hasResponseTime_remainingWorkAhead`).
-The step-by-step argument is `fcfs_running_after_work_ahead`; that the jobs ahead of `p`
-are not `p` comes from the run invariant that the jobs in the system have distinct ids
+The step-by-step argument is `fcfs_running_after_work_ahead_and_not_before`; that the jobs
+ahead of `p` are not `p` comes from the run invariant that the jobs in the system have distinct ids
 (`ConvoyEffect.ConservesJobsAtEveryStep.inSystem_ids_nodup`).
 -/
 
@@ -244,31 +244,22 @@ theorem fcfs_exists_hasResponseTime {arrival_stream : ℕ → List AperiodicProc
 
 /-! ## The response time on any well-formed stream: the work ahead -/
 
-/-- **The work FCFS still does before job `p` gets the CPU**, in state `s`: none if `p`
-holds the CPU; otherwise the remaining work of the job on the CPU (if any) plus that of the
-jobs queued ahead of `p` (those before its first place in `ready`).  FCFS runs each of them
-to completion before `p` (`fcfs_isFirstDispatchAt_add_remainingWorkAhead`). -/
+/-- **The work FCFS still does before job `p` gets the CPU**, in state `s`, matching jobs
+by id: 0 if `p` holds the CPU; otherwise the remaining work of the job on the CPU (if any)
+plus that of the jobs queued before the first job with `p`'s id (the whole queue, if `p` is
+not in it).  FCFS runs each of them to completion before `p`
+(`fcfs_isFirstDispatchAt_add_remainingWorkAhead`). -/
 def remainingWorkAhead (s : SchedState) (p : AperiodicProcess) : ℕ :=
-  if s.running = some p then 0
+  if s.running.map (·.id) = some p.id then 0
   else (s.running.map (·.remaining)).getD 0 +
-    ((s.ready.takeWhile (· ≠ p)).map (·.remaining)).sum
-
-/-- The jobs before the first place of `p` in a queue. -/
-theorem takeWhile_ne_append_cons {pre suf : List AperiodicProcess} {p : AperiodicProcess}
-    (h : p ∉ pre) : (pre ++ p :: suf).takeWhile (· ≠ p) = pre := by
-  induction pre with
-  | nil => simp
-  | cons q pre ih =>
-    have hq : q ≠ p := fun h_eq => h (h_eq ▸ List.mem_cons_self ..)
-    rw [List.cons_append, List.takeWhile_cons_of_pos (by simpa using hq),
-      ih (fun h' => h (List.mem_cons_of_mem _ h'))]
+    ((s.ready.takeWhile (·.id ≠ p.id)).map (·.remaining)).sum
 
 /-- **FCFS serves the work ahead, then the job.**  After step `t`, let job `x` be on the
 CPU and job `p` wait behind `pre`, none of them with `p`'s id.  Then for the next
 `x.remaining + Σ_{q ∈ pre} q.remaining` steps FCFS keeps jobs other than `p` on the CPU,
 and it puts `p` on the CPU after step `t` plus that many.  Each step ticks the running job,
 and when one completes FCFS dispatches the head of the queue; arrivals go to the back. -/
-theorem fcfs_running_after_work_ahead {arrival_stream : ℕ → List AperiodicProcess}
+theorem fcfs_running_after_work_ahead_and_not_before {arrival_stream : ℕ → List AperiodicProcess}
     (h_wf : WellFormedStream arrival_stream) (p : AperiodicProcess) :
     ∀ (n t : ℕ) (x : AperiodicProcess) (pre suf : List AperiodicProcess),
       (runSteps arrival_stream stepFCFS t).running = some x →
@@ -314,7 +305,9 @@ theorem fcfs_running_after_work_ahead {arrival_stream : ℕ → List AperiodicPr
       rcases pre with _ | ⟨y, pre'⟩
       · obtain ⟨h1, -⟩ := stepNonPreemptive_complete_dispatch selectFCFS s (q := p) h_run_s
           (by omega) (by rw [h_ready_s]; rfl)
-        have h_n0 : n = 0 := by simp at h_n; omega
+        have h_n0 : n = 0 := by
+          simp only [List.map_nil, List.sum_nil, Nat.add_zero] at h_n
+          omega
         subst h_n0
         exact ⟨h_step ▸ h1, fun k hk => absurd hk (Nat.not_lt_zero k)⟩
       · obtain ⟨h1, h2⟩ := stepNonPreemptive_complete_dispatch selectFCFS s (q := y) h_run_s
@@ -322,7 +315,7 @@ theorem fcfs_running_after_work_ahead {arrival_stream : ℕ → List AperiodicPr
         rw [h_ready_s, List.cons_append, List.erase_cons_head] at h2
         exact ih (t + 1) y pre' (suf ++ arrival_stream (t + 1)) (h_step ▸ h1) (h_step ▸ h2)
           (h_pre y (List.mem_cons_self ..)) (fun q hq => h_pre q (List.mem_cons_of_mem _ hq))
-          (by simp at h_n; omega)
+          (by simp only [List.map_cons, List.sum_cons] at h_n; omega)
 
 /-- **FCFS response time on any well-formed stream.** FCFS first puts job `p`, released at
 time `a`, on the CPU after step `a + remainingWorkAhead s p`, where `s` is the state after
@@ -354,13 +347,13 @@ theorem fcfs_isFirstDispatchAt_add_remainingWorkAhead
       h_queue.2.2 q.id (List.mem_map_of_mem hq) p.id (by simp)
     have h_W : remainingWorkAhead (runSteps arrival_stream stepFCFS a) p =
         x.remaining + (pre.map (·.remaining)).sum := by
-      have hxp : x ≠ p := fun h_eq => hx (h_eq ▸ rfl)
-      rw [remainingWorkAhead, if_neg (by simpa [h_run] using hxp), h_run, h_ready,
-        takeWhile_ne_append_cons h_notin]
+      rw [remainingWorkAhead, if_neg (by simpa [h_run] using hx), h_run, h_ready,
+        takeWhile_append_cons (by simpa using h_pre) (by simp)]
       rfl
     rw [h_W]
     obtain ⟨h1, h2⟩ :=
-      fcfs_running_after_work_ahead h_wf p _ a x pre suf h_run h_ready hx h_pre rfl
+      fcfs_running_after_work_ahead_and_not_before h_wf p _ a x pre suf h_run h_ready hx h_pre
+        rfl
     refine ⟨by simp [runSchedule, scheduleOfRun, h1], fun t' ht' => ?_⟩
     by_cases h_lt : t' < a
     · exact h_before t' h_lt
@@ -383,11 +376,13 @@ theorem fcfs_hasResponseTime_remainingWorkAhead {arrival_stream : ℕ → List A
   exact fcfs_isFirstDispatchAt_add_remainingWorkAhead h_wf hp
 
 /-- A sanity check of `fcfs_isFirstDispatchAt_add_remainingWorkAhead`: job 1 (burst 3) at
-time 0, job 2 (burst 2) at time 1, job 3 (burst 1) at time 2. -/
+time 0, job 2 (burst 2) at time 1, job 3 (burst 1) at time 2, and job 4 (burst 1) at time 10,
+when the CPU is idle again. -/
 def lateArrivalsStream : ℕ → List AperiodicProcess
   | 0 => [⟨1, 0, 3, 3, by omega⟩]
   | 1 => [⟨2, 1, 2, 2, by omega⟩]
   | 2 => [⟨3, 2, 1, 1, by omega⟩]
+  | 10 => [⟨4, 10, 1, 1, by omega⟩]
   | _ => []
 
 /-- After step 1 job 1 has 2 ticks left and job 2 waits right behind it: job 2's response
@@ -403,6 +398,14 @@ example :
 example :
     remainingWorkAhead (runSteps lateArrivalsStream stepFCFS 2) ⟨3, 2, 1, 1, by omega⟩ = 3 ∧
     IsFirstDispatchAt (runSchedule stepFCFS lateArrivalsStream) 3 5 := by
+  unfold IsFirstDispatchAt
+  decide
+
+/-- Job 4 arrives at time 10 onto an idle CPU and is dispatched in the step that releases
+it: no work ahead, response time 0. -/
+example :
+    remainingWorkAhead (runSteps lateArrivalsStream stepFCFS 10) ⟨4, 10, 1, 1, by omega⟩ = 0 ∧
+    IsFirstDispatchAt (runSchedule stepFCFS lateArrivalsStream) 4 10 := by
   unfold IsFirstDispatchAt
   decide
 
