@@ -27,13 +27,9 @@ p.burst`.  So job `i` is first dispatched at step
 (`rr_allArrivalsAtZero_waiting`) while the jobs ahead of it take their slices.  This is the
 general form of `rr_convoy_dispatch`.
 
-Two consequences:
-
-* `rr_allArrivalsAtZero_firstDispatch_mono`: the first dispatch step is monotone in the
-  quantum (from the formula-level `sumOfFirstSlicesAhead_mono`);
-* `sumOfFirstSlicesAhead_of_large_quantum`: once the quantum covers every burst, the formula
-  is the sum of the bursts ahead -- exactly FCFS's first dispatch step
-  (`FCFSResponseTime`).
+So the first dispatch step is monotone in the quantum
+(`rr_allArrivalsAtZero_firstDispatch_mono`, from the formula-level
+`sumOfFirstSlicesAhead_mono`).
 
 The quantum must be positive here: `stepRR` treats quantum 0 like quantum 1.
 
@@ -107,17 +103,6 @@ theorem sumOfFirstSlicesAhead_mono {quantum quantum' : ℕ} (h : quantum ≤ qua
   | cons p ps ih =>
     simp only [List.map_cons, List.sum_cons, firstSlice] at ih ⊢
     omega
-
-/-- **Large quantum = FCFS, as a formula.** Once the quantum covers every burst, the sum of
-the first slices ahead of a job is the sum of the bursts ahead of it. -/
-theorem sumOfFirstSlicesAhead_of_large_quantum {quantum : ℕ} {l : List AperiodicProcess}
-    (h : ∀ p ∈ l, p.burst ≤ quantum) (i : ℕ) :
-    sumOfFirstSlicesAhead quantum l i = ((l.take i).map (·.burst)).sum := by
-  unfold sumOfFirstSlicesAhead
-  congr 1
-  apply List.map_congr_left
-  intro p hp
-  exact Nat.min_eq_right (h p (List.mem_of_mem_take hp))
 
 /-! ## What one RR step does -/
 

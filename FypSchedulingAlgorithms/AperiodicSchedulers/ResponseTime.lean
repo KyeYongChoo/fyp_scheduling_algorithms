@@ -33,14 +33,11 @@ every job eventually runs (`Starvation/`).
    step is monotone in the quantum (`rr_allArrivalsAtZero_firstDispatch_mono`).
 
 3. **`FCFSResponseTime` -- FCFS, and RR with a large quantum.**  On every well-formed stream
-   every job has a response time (`fcfs_exists_arrival_le_isFirstDispatchAt`,
-   `fcfs_exists_hasResponseTime`); it is the work ahead of it in the state after the step
-   that releases it (`remainingWorkAhead`, `fcfs_isFirstDispatchAt_add_remainingWorkAhead`).
-   On a batch, FCFS first dispatches job `i` at step `sumOfBurstsAhead l i`
-   (`fcfs_allArrivalsAtZero_isFirstDispatchAt`).  Once the quantum covers every burst, RR
-   never preempts and its run is the FCFS run, on any well-formed stream
-   (`runRR_eq_runSteps_stepFCFS_of_large_quantum`), so RR first dispatches every job
-   exactly when FCFS does (`rr_isFirstDispatchAt_iff_fcfs_of_large_quantum`).
+   every job's response time is the work ahead of it in the state after the step that
+   releases it (`remainingWorkAhead`, `fcfs_isFirstDispatchAt_add_remainingWorkAhead`).
+   Once the quantum covers every burst, RR never preempts and its run is the FCFS run, on
+   any well-formed stream (`runRR_eq_runSteps_stepFCFS_of_large_quantum`), so RR first
+   dispatches every job exactly when FCFS does (`rr_isFirstDispatchAt_iff_fcfs_of_large_quantum`).
 
 ## Round Robin's three properties
 

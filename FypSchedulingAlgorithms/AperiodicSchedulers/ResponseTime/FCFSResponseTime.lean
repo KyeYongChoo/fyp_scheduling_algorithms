@@ -11,198 +11,36 @@ import FypSchedulingAlgorithms.RunStepsLemmas
 
 /-! # FCFS response time, and RR with a large quantum
 
-On a batch released at time 0, FCFS runs the jobs to completion in queue order, so job `i`
-is first dispatched once every job ahead of it has run its whole burst, at step
-
-  `sumOfBurstsAhead l i = Σ_{j < i} burst j`
-
-(`fcfs_allArrivalsAtZero_isFirstDispatchAt`).
-
-Round Robin's first round serves the same jobs in the same order, each for one slice
-`min quantum burst` (`RRResponseTime`).  Once the quantum covers every burst, every slice is
-a whole burst, so RR's batch formula is FCFS's (`sumOfFirstSlicesAhead_of_large_quantum`).
-With a smaller quantum RR's first dispatch step is no later
-(`rr_allArrivalsAtZero_firstDispatch_mono`).
-
-Beyond batches: on any stream on which every job arrives with at most `quantum` ticks of
-work, RR never preempts, so its run *is* the FCFS run
-(`runRR_eq_runSteps_stepFCFS_of_remaining_le_quantum`; on a well-formed stream, a quantum
-that covers every burst: `runRR_eq_runSteps_stepFCFS_of_large_quantum`).  So on a
-well-formed stream whose bursts the quantum covers, the two first dispatch every job at the
-same step (`rr_isFirstDispatchAt_iff_fcfs_of_large_quantum`,
-`rr_hasResponseTime_iff_fcfs_of_large_quantum`).  The batch theorem is its special case.
-
-On any well-formed stream every job has a response time under FCFS
-(`fcfs_exists_arrival_le_isFirstDispatchAt`, `fcfs_exists_hasResponseTime`): FCFS is
-starvation-free, so the job reaches the CPU, and it never runs before it arrives
-(`fcfs_arrival_le_of_runSchedule_eq_some`).
-
-The batch formula generalises: FCFS serves the queue in order and nothing that arrives later
-gets ahead.  So job `p`, released at time `a`, is first dispatched after step
+FCFS serves the queue in order and nothing that arrives later gets ahead.  So on every
+well-formed stream, job `p`, released at time `a`, is first dispatched after step
 
   `a + remainingWorkAhead s p`,
 
 where `s` is the state after step `a` and `remainingWorkAhead s p` is the remaining work of
 the job on the CPU plus that of the jobs queued ahead of `p`, or 0 if `p` is on the CPU
 (`fcfs_isFirstDispatchAt_add_remainingWorkAhead`, `fcfs_hasResponseTime_remainingWorkAhead`).
-The step-by-step argument is `fcfs_running_after_work_ahead_and_not_before`; that the jobs
-ahead of `p` are not `p` comes from the run invariant that the jobs in the system have distinct ids
-(`ConservesJobsAtEveryStep.inSystem_ids_nodup`).
+In particular every job has a response time.  The step-by-step argument is
+`fcfs_running_after_work_ahead_and_not_before`; that the jobs ahead of `p` are not `p` comes
+from the run invariant that the jobs in the system have distinct ids
+(`ConservesJobsAtEveryStep.inSystem_ids_nodup`), and that `p` is not on the CPU before
+step `a` from `fcfs_arrival_le_of_runSchedule_eq_some`.  On a batch, the state after step 0
+has the first job on the CPU and the rest queued in order, so the work ahead of a job is the
+sum of the bursts ahead of it.
+
+Round Robin with a large quantum: on any stream on which every job arrives with at most
+`quantum` ticks of work, RR never preempts, so its run *is* the FCFS run
+(`runRR_eq_runSteps_stepFCFS_of_remaining_le_quantum`; on a well-formed stream, a quantum
+that covers every burst: `runRR_eq_runSteps_stepFCFS_of_large_quantum`).  So on a
+well-formed stream whose bursts the quantum covers, the two first dispatch every job at the
+same step (`rr_isFirstDispatchAt_iff_fcfs_of_large_quantum`,
+`rr_hasResponseTime_iff_fcfs_of_large_quantum`).
 -/
 
 namespace ResponseTime
 
 open NonPreemptive
 
-/-- The sum of the bursts of the jobs ahead of index `i` of a batch: FCFS runs each of them
-to completion before job `i`, so this is the step at which job `i` is first dispatched
-(`fcfs_allArrivalsAtZero_isFirstDispatchAt`). -/
-def sumOfBurstsAhead (l : List AperiodicProcess) (i : ℕ) : ℕ :=
-  ((l.take i).map (·.burst)).sum
-
-/-- One more job ahead, one more burst. -/
-theorem sumOfBurstsAhead_succ (l : List AperiodicProcess) {i : ℕ} (hi : i < l.length) :
-    sumOfBurstsAhead l (i + 1) = sumOfBurstsAhead l i + l[i].burst := by
-  rw [sumOfBurstsAhead, sumOfBurstsAhead, List.take_add_one, List.getElem?_eq_getElem hi,
-    Option.toList_some, List.map_append, List.sum_append, List.map_singleton,
-    List.sum_singleton]
-
-/-! ## FCFS on a batch, job by job -/
-
-/-- FCFS on batch `l` at the `k`-th tick of job `i`: job `i` is on the CPU with `k` ticks
-done, and the jobs after it wait in order. -/
-def RunningIthProcessAndReadyFollowingProcess (l : List AperiodicProcess) (i : ℕ)
-    (hi : i < l.length) (k : ℕ) (s : SchedState) : Prop :=
-  s.running = some { l[i] with remaining := l[i].burst - k } ∧ s.ready = l.drop (i + 1)
-
-/-- Step 0: FCFS dispatches the first job of the batch. -/
-theorem fcfs_allArrivalsAtZero_start (l : List AperiodicProcess)
-    (h_fresh : ∀ p ∈ l, p.remaining = p.burst) (hl : 0 < l.length) :
-    RunningIthProcessAndReadyFollowingProcess l 0 hl 0
-      (runSteps (allArrivalsAtZeroStream l) stepFCFS 0) := by
-  cases l with
-  | nil => simp at hl
-  | cons p rest =>
-    obtain ⟨h_run, h_ready⟩ := stepNonPreemptive_dispatch selectFCFS
-      { SchedStateMethods.init with ready := p :: rest } (q := p) rfl rfl
-    refine ⟨?_, ?_⟩
-    · rw [show runSteps (allArrivalsAtZeroStream (p :: rest)) stepFCFS 0 =
-          stepNonPreemptive selectFCFS { SchedStateMethods.init with ready := p :: rest }
-          from rfl, h_run, List.getElem_cons_zero,
-        with_remaining_burst (h_fresh p (List.mem_cons_self ..))]
-    · rw [show runSteps (allArrivalsAtZeroStream (p :: rest)) stepFCFS 0 =
-          stepNonPreemptive selectFCFS { SchedStateMethods.init with ready := p :: rest }
-          from rfl, h_ready]
-      simp
-
-/-- Before its last tick, FCFS ticks the running job and leaves the queue alone. -/
-theorem fcfs_allArrivalsAtZero_tick (l : List AperiodicProcess) (i : ℕ) (hi : i < l.length)
-    (k : ℕ) (s : SchedState) (h : RunningIthProcessAndReadyFollowingProcess l i hi k s)
-    (hk : k + 1 < l[i].burst) :
-    RunningIthProcessAndReadyFollowingProcess l i hi (k + 1) (stepFCFS s) := by
-  obtain ⟨h_run, h_ready⟩ := h
-  obtain ⟨h1, h2⟩ := stepNonPreemptive_tick selectFCFS s h_run (by simp; omega)
-  refine ⟨?_, by rw [stepFCFS, h2, h_ready]⟩
-  rw [stepFCFS, h1]
-  simp [Nat.sub_sub]
-
-/-- On job `i`'s last tick, FCFS completes it and dispatches job `i + 1`. -/
-theorem fcfs_allArrivalsAtZero_next (l : List AperiodicProcess)
-    (h_fresh : ∀ p ∈ l, p.remaining = p.burst) (i : ℕ) (hi : i < l.length)
-    (hi1 : i + 1 < l.length) (s : SchedState)
-    (h : RunningIthProcessAndReadyFollowingProcess l i hi (l[i].burst - 1) s) :
-    RunningIthProcessAndReadyFollowingProcess l (i + 1) hi1 0 (stepFCFS s) := by
-  obtain ⟨h_run, h_ready⟩ := h
-  rw [List.drop_eq_getElem_cons hi1] at h_ready
-  have h_pos := l[i].burst_exceed_zero
-  obtain ⟨h1, h2⟩ := stepNonPreemptive_complete_dispatch selectFCFS s (q := l[i + 1]) h_run
-    (by simp; omega) (by rw [h_ready]; rfl)
-  refine ⟨?_, ?_⟩
-  · rw [stepFCFS, h1, with_remaining_burst (h_fresh _ (List.getElem_mem hi1))]
-  · rw [stepFCFS, h2, h_ready, List.erase_cons_head]
-
-/-- **FCFS on a batch.** At step `sumOfBurstsAhead l i + k`, for `k` within job `i`'s burst,
-FCFS is `k` ticks into job `i`. -/
-theorem fcfs_allArrivalsAtZero_at (l : List AperiodicProcess)
-    (h_fresh : ∀ p ∈ l, p.remaining = p.burst) :
-    ∀ (i : ℕ) (hi : i < l.length) (k : ℕ), k < l[i].burst →
-      RunningIthProcessAndReadyFollowingProcess l i hi k
-        (runSteps (allArrivalsAtZeroStream l) stepFCFS (sumOfBurstsAhead l i + k)) := by
-  intro i
-  induction i with
-  | zero =>
-    intro hi k
-    induction k with
-    | zero =>
-      intro _
-      rw [show sumOfBurstsAhead l 0 + 0 = 0 by simp [sumOfBurstsAhead]]
-      exact fcfs_allArrivalsAtZero_start l h_fresh hi
-    | succ k ih =>
-      intro hk
-      rw [← Nat.add_assoc, runSteps_succ_of_nil stepFCFS _ _ rfl]
-      exact fcfs_allArrivalsAtZero_tick l 0 hi k _ (ih (by omega)) hk
-  | succ i ih =>
-    intro hi k
-    have hi' : i < l.length := by omega
-    induction k with
-    | zero =>
-      intro _
-      have h_pos := l[i].burst_exceed_zero
-      have h_step : sumOfBurstsAhead l (i + 1) + 0 =
-          sumOfBurstsAhead l i + (l[i].burst - 1) + 1 := by
-        rw [sumOfBurstsAhead_succ l hi']
-        omega
-      rw [h_step, runSteps_succ_of_nil stepFCFS _ _ rfl]
-      exact fcfs_allArrivalsAtZero_next l h_fresh i hi' hi _ (ih hi' _ (by omega))
-    | succ k ihk =>
-      intro hk
-      rw [← Nat.add_assoc, runSteps_succ_of_nil stepFCFS _ _ rfl]
-      exact fcfs_allArrivalsAtZero_tick l (i + 1) hi k _ (ihk (by omega)) hk
-
-/-- Every step before `sumOfBurstsAhead l i` falls inside the burst of some earlier job. -/
-theorem sumOfBurstsAhead_decompose (l : List AperiodicProcess) :
-    ∀ (i : ℕ) (hi : i ≤ l.length), ∀ t, t < sumOfBurstsAhead l i →
-      ∃ j, ∃ hj : j < i, ∃ k < (l[j]'(by omega)).burst, t = sumOfBurstsAhead l j + k := by
-  intro i
-  induction i with
-  | zero => intro _ t ht; simp [sumOfBurstsAhead] at ht
-  | succ i ih =>
-    intro hi t ht
-    rw [sumOfBurstsAhead_succ l (by omega)] at ht
-    by_cases h : t < sumOfBurstsAhead l i
-    · obtain ⟨j, hj, k, hk, rfl⟩ := ih (by omega) t h
-      exact ⟨j, by omega, k, hk, rfl⟩
-    · exact ⟨i, by omega, t - sumOfBurstsAhead l i, by omega, by omega⟩
-
-/-! ## Response time -/
-
-/-- **FCFS's first dispatch on a batch.** FCFS on a batch first puts job `i` on the CPU at
-step `sumOfBurstsAhead l i`: after every job ahead of it has run its whole burst. -/
-theorem fcfs_allArrivalsAtZero_isFirstDispatchAt {l : List AperiodicProcess}
-    (h_atZero : AllArrivalsAtZero l) (i : ℕ) (hi : i < l.length) :
-    IsFirstDispatchAt (runSchedule stepFCFS (allArrivalsAtZeroStream l)) l[i].id
-      (sumOfBurstsAhead l i) := by
-  have h_fresh : ∀ p ∈ l, p.remaining = p.burst := fun p hp => (h_atZero.1 p hp).2
-  refine ⟨?_, fun t ht => ?_⟩
-  · have h := (fcfs_allArrivalsAtZero_at l h_fresh i hi 0 l[i].burst_exceed_zero).1
-    rw [Nat.add_zero, with_remaining_burst (h_fresh _ (List.getElem_mem hi))] at h
-    simp [runSchedule, scheduleOfRun, h]
-  · obtain ⟨j, hj, k, hk, rfl⟩ := sumOfBurstsAhead_decompose l i (Nat.le_of_lt hi) t ht
-    simp only [runSchedule, scheduleOfRun,
-      (fcfs_allArrivalsAtZero_at l h_fresh j (by omega) k hk).1, Option.map_some]
-    intro h_id
-    have := h_atZero.getElem_id_inj (i := j) (by omega) hi (by simpa using h_id)
-    omega
-
-/-- **FCFS's response time on a batch** is `sumOfBurstsAhead l i`. -/
-theorem fcfs_allArrivalsAtZero_hasResponseTime {l : List AperiodicProcess}
-    (h_atZero : AllArrivalsAtZero l) (i : ℕ) (hi : i < l.length) :
-    HasResponseTime (runSchedule stepFCFS (allArrivalsAtZeroStream l)) l[i]
-      (sumOfBurstsAhead l i) :=
-  (hasResponseTime_iff_of_arrival_eq_zero _ (h_atZero.1 _ (List.getElem_mem hi)).1 _).mpr
-    (fcfs_allArrivalsAtZero_isFirstDispatchAt h_atZero i hi)
-
-/-! ## Every job has a response time, on any well-formed stream -/
+/-! ## The response time on any well-formed stream: the work ahead -/
 
 /-- **FCFS never runs a job before its arrival.** On a well-formed stream, whenever FCFS's
 schedule puts job `p` of the stream on the CPU, it is no earlier than `p.arrival`: the job on
@@ -217,32 +55,6 @@ theorem fcfs_arrival_le_of_runSchedule_eq_some {arrival_stream : ℕ → List Ap
     (FCFSStarvation.system_provenance arrival_stream t).2.1 q h_run
   rw [h_wf.arrival_eq_of_id_eq hp hq₀ (h_id₀.trans h_id)]
   exact hs
-
-/-- **Under FCFS every job is first dispatched, no earlier than its arrival.** On a
-well-formed stream, FCFS first puts each job `p` of the stream on the CPU after some step
-`t ≥ p.arrival`.  The job reaches the CPU because FCFS is starvation-free
-(`FCFSStarvation.exists_running_of_mem_arrival_stream`); it cannot get there before it
-arrives (`fcfs_arrival_le_of_runSchedule_eq_some`). -/
-theorem fcfs_exists_arrival_le_isFirstDispatchAt {arrival_stream : ℕ → List AperiodicProcess}
-    (h_wf : WellFormedStream arrival_stream) {p : AperiodicProcess} {a : ℕ}
-    (hp : p ∈ arrival_stream a) :
-    ∃ t, p.arrival ≤ t ∧ IsFirstDispatchAt (runSchedule stepFCFS arrival_stream) p.id t := by
-  obtain ⟨k, h_run⟩ :=
-    FCFSStarvation.exists_running_of_mem_arrival_stream arrival_stream h_wf a p hp
-  have h_runs : runSchedule stepFCFS arrival_stream (a + k) = some p.id := by
-    simp [runSchedule, scheduleOfRun, h_run]
-  exact exists_arrival_le_isFirstDispatchAt_of_eq_some h_runs
-    fun _ h' => fcfs_arrival_le_of_runSchedule_eq_some h_wf hp h'
-
-/-- **Under FCFS every job has a response time**, on every well-formed stream. -/
-theorem fcfs_exists_hasResponseTime {arrival_stream : ℕ → List AperiodicProcess}
-    (h_wf : WellFormedStream arrival_stream) {p : AperiodicProcess} {a : ℕ}
-    (hp : p ∈ arrival_stream a) :
-    ∃ r, HasResponseTime (runSchedule stepFCFS arrival_stream) p r :=
-  (exists_hasResponseTime_iff_exists_arrival_le_isFirstDispatchAt _ p).mpr
-    (fcfs_exists_arrival_le_isFirstDispatchAt h_wf hp)
-
-/-! ## The response time on any well-formed stream: the work ahead -/
 
 /-- **The work FCFS still does before job `p` gets the CPU**, in state `s`, matching jobs
 by id: 0 if `p` holds the CPU; otherwise the remaining work of the job on the CPU (if any)
@@ -444,7 +256,7 @@ theorem runRR_eq_runSteps_stepFCFS_of_remaining_le_quantum {quantum : ℕ}
 
 /-- **RR with a large quantum is FCFS, on a well-formed stream.** If the quantum covers the
 burst of every job of a well-formed stream, Round Robin's run is the FCFS run: jobs arrive
-untouched, so their work is their burst.  Of well-formedness only `WellFormedStream.fresh`
+untouched, so their work is their burst. Of well-formedness only `WellFormedStream.fresh`
 is used; `runRR_eq_runSteps_stepFCFS_of_remaining_le_quantum` needs none. -/
 theorem runRR_eq_runSteps_stepFCFS_of_large_quantum {quantum : ℕ}
     {arrival_stream : ℕ → List AperiodicProcess} (h_wf : WellFormedStream arrival_stream)

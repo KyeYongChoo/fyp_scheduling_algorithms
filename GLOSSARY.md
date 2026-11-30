@@ -168,7 +168,7 @@ never before. It is a predicate on schedules, so it covers every scheduler throu
 `i` at all has one (`exists_isFirstDispatchAt_le`), and it is unique
 (`IsFirstDispatchAt.unique`). The *response time* of job `p` is `t - p.arrival` for that `t`
 (`HasResponseTime`); on a batch it is `t`. Under FCFS and RR every job of every well-formed
-stream has one (`fcfs_exists_hasResponseTime`, `rr_exists_hasResponseTime`). Under FCFS it is
+stream has one (`rr_exists_hasResponseTime`, and for FCFS the formula below). Under FCFS it is
 the work ahead of the job in the state after the step that releases it: the remaining work of
 the job on the CPU and of the jobs queued ahead (`remainingWorkAhead`,
 `fcfs_hasResponseTime_remainingWorkAhead`); under RR with a positive quantum it is one slice
