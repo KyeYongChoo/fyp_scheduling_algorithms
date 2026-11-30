@@ -20,9 +20,9 @@ is first dispatched once every job ahead of it has run its whole burst, at step
 
 Round Robin's first round serves the same jobs in the same order, each for one slice
 `min quantum burst` (`RRResponseTime`).  Once the quantum covers every burst, every slice is
-a whole burst, and RR first dispatches every job of the batch exactly when FCFS does
-(`rr_allArrivalsAtZero_isFirstDispatchAt_iff_fcfs_of_large_quantum`).  With a smaller
-quantum RR's first dispatch step is no later (`rr_allArrivalsAtZero_firstDispatch_mono`).
+a whole burst, so RR's batch formula is FCFS's (`sumOfFirstSlicesAhead_of_large_quantum`).
+With a smaller quantum RR's first dispatch step is no later
+(`rr_allArrivalsAtZero_firstDispatch_mono`).
 
 Beyond batches: on any stream on which every job arrives with at most `quantum` ticks of
 work, RR never preempts, so its run *is* the FCFS run
@@ -481,18 +481,5 @@ theorem rr_hasResponseTime_iff_fcfs_of_large_quantum {quantum : ℕ}
     HasResponseTime (scheduleOfRun (runRR quantum arrival_stream)) p r ↔
       HasResponseTime (runSchedule stepFCFS arrival_stream) p r :=
   rr_isFirstDispatchAt_iff_fcfs_of_large_quantum h_wf h_large p.id (p.arrival + r)
-
-/-- **RR with a large quantum first dispatches like FCFS, on a batch.** Once the quantum
-covers every burst of a batch, Round Robin first puts job `i` on the CPU at step `t` exactly
-when FCFS does.  The batch case of `rr_isFirstDispatchAt_iff_fcfs_of_large_quantum`; by the
-batch formulas the common step is `sumOfFirstSlicesAhead quantum l i = sumOfBurstsAhead l i`
-(`sumOfFirstSlicesAhead_of_large_quantum`). -/
-theorem rr_allArrivalsAtZero_isFirstDispatchAt_iff_fcfs_of_large_quantum {quantum : ℕ}
-    {l : List AperiodicProcess} (h_atZero : AllArrivalsAtZero l)
-    (h_large : ∀ p ∈ l, p.burst ≤ quantum) (i : ℕ) (hi : i < l.length) (t : ℕ) :
-    IsFirstDispatchAt (scheduleOfRun (runRR quantum (allArrivalsAtZeroStream l))) l[i].id t ↔
-      IsFirstDispatchAt (runSchedule stepFCFS (allArrivalsAtZeroStream l)) l[i].id t :=
-  rr_isFirstDispatchAt_iff_fcfs_of_large_quantum (allArrivalsAtZeroStream_wf h_atZero)
-    (fun _ p hp => h_large p (mem_allArrivalsAtZeroStream hp).2) l[i].id t
 
 end ResponseTime
