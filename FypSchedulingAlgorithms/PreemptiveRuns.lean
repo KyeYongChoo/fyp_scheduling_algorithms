@@ -17,10 +17,10 @@ the convoy-effect files.
 
 * **Job conservation** (`ConservesJobs`, `stepPreemptive_conservesJobs`): a step keeps
   the jobs in the system (ready or on the CPU), with the running job ticked and dropped
-  exactly when that tick finished it.  This is `ConvoyEffect.ConservesJobs` stated with
-  `Process.tick` and `Process.remaining` instead of the `AperiodicProcess` record
-  update; for `AperiodicProcess` the two agree by definition
-  (`ConvoyEffect.conservesJobs_iff`).
+  exactly when that tick finished it.  This is the top-level `ConservesJobs`
+  (`AperiodicSchedulers/ConservesJobs`) for any job type, stated with `Process.tick` and
+  `Process.remaining` instead of the `AperiodicProcess` record update; for
+  `AperiodicProcess` the two agree by definition (`conservesJobs_iff`).
 * **Work conservation** (`stepPreemptive_ready_nil_of_idle`,
   `runSteps_ready_nil_of_idle`): the CPU is idle after a step only when nothing is
   ready.

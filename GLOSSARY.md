@@ -85,7 +85,7 @@ built. `none` means "nothing to dispatch".
 
 **Non-preemptive state-select policy.** A `select : SchedState → Option AperiodicProcess` run by
 `stepNonPreemptiveStateSelect` (`runStateSelect` for its run) that only ever picks a waiting job
-(`DrawsFromReadyQueue`, `ConvoyEffect/Optimality/NoOptimalNonPreemptiveOnEveryStream.lean`). It sees the
+(`DrawsFromReadyQueue`, `AperiodicSchedulers/ConservesJobs.lean`). It sees the
 current state, including the bursts of jobs that have arrived, but not future arrivals; that
 comes from its type, not from `DrawsFromReadyQueue`. It may **idle on purpose**, returning
 `none` while jobs wait. Every `stepNonPreemptive sel` is one (`stepNonPreemptive_eq_stateSelect`).
@@ -114,14 +114,14 @@ A job that keeps the CPU is not dispatched again.
 (`runSteps_ready_nil_of_idle`), and so are FCFS and SJF (`idle_implies_empty_ready`).
 State-select policies that idle on purpose are not.
 
-**Job-conserving.** `ConservesJobs` (`PreemptiveRuns.lean`, `ConvoyEffect/Optimality/Schedules.lean`). A
+**Job-conserving.** `ConservesJobs` (`PreemptiveRuns.lean`, `AperiodicSchedulers/ConservesJobs.lean`). A
 step neither invents nor loses jobs: the jobs in the system afterwards are those before, with
 the running job ticked and dropped exactly when it finished. **Not the same as
 work-conserving:** a state-select policy that idles on purpose is job-conserving but not
 work-conserving. Job conservation is what makes a run an admissible schedule.
 
 **Conserves jobs at every step.** `ConservesJobsAtEveryStep arrival_stream run`
-(`ConvoyEffect/Optimality/Schedules.lean`). The same property asked of a run instead of a step
+(`AperiodicSchedulers/ConservesJobs.lean`). The same property asked of a run instead of a step
 function: after step 0 the jobs in the system are the arrivals of time 0, and after step `t + 1`
 they are those after step `t` plus the arrivals of time `t + 1`, with the running job ticked and
 dropped exactly when it finished. The run of a job-conserving step has it
@@ -137,7 +137,11 @@ whose queues live in the extra state would have to keep `ready` as their concate
 needs no hypothesis on `f`.
 
 **Quantum, slice.** Round Robin's time limit per turn, and one such turn. `ticksUsed` in
-`RRState` counts the ticks of the current slice. A quantum of 0 behaves like 1.
+`RRState` counts the ticks of the current slice. A quantum of 0 behaves like 1. When every
+waiting job has at most `quantum` ticks of work left and the running job's work left fits in
+what is left of its current slice (`RemainingWorkFitsInSlice`), RR never preempts, so with a
+quantum that covers every burst RR's run is FCFS's
+(`runRR_eq_runSteps_stepFCFS_of_large_quantum`, `ResponseTime/FCFSResponseTime.lean`).
 
 ## Measuring waiting
 
@@ -160,11 +164,20 @@ policy would dispatch the queue `l` with nothing else arriving. It is a permutat
 **First dispatch, response time.** `IsFirstDispatchAt σ i t`
 (`ResponseTime/ResponseTimeSpec.lean`): schedule `σ` puts job `i` on the CPU after step `t`, and
 never before. It is a predicate on schedules, so it covers every scheduler through
-`scheduleOfRun`, and a starving schedule simply has no first dispatch. When there is one it is
-unique (`IsFirstDispatchAt.unique`). The *response time* of job `p` is `t - p.arrival` for that
-`t` (`HasResponseTime`); on a batch it is `t`. **Turnaround** is the time until a job
-completes. Neither waiting nor turnaround time is monotone in RR's quantum, but response time
-is (`rr_allArrivalsAtZero_firstDispatch_mono`, `ResponseTime/RRResponseTime.lean`).
+`scheduleOfRun`, and a starving schedule simply has no first dispatch. A schedule that runs job
+`i` at all has one (`exists_isFirstDispatchAt_le`), and it is unique
+(`IsFirstDispatchAt.unique`). The *response time* of job `p` is `t - p.arrival` for that `t`
+(`HasResponseTime`); on a batch it is `t`. Under FCFS and RR every job of every well-formed
+stream has one (`rr_exists_hasResponseTime`, and for FCFS the formula below). Under FCFS it is
+the work ahead of the job in the state after the step that releases it: the remaining work of
+the job on the CPU and of the jobs queued ahead (`remainingWorkAhead`,
+`fcfs_hasResponseTime_remainingWorkAhead`); under RR with a positive quantum it is one slice
+for each job ahead (`remainingSlicesAhead`, `rr_hasResponseTime_remainingSlicesAhead`), so at
+most `(n - 1) * quantum` with `n` jobs released by then
+(`rr_hasResponseTime_le_length_arrivedBy_sub_one_mul_quantum`). **Turnaround** is the time
+until a job completes. Neither waiting nor turnaround time is monotone in RR's quantum, but on
+a batch response time is (`rr_allArrivalsAtZero_firstDispatch_mono`,
+`ResponseTime/RRResponseTime.lean`).
 
 ## Comparing schedulers
 
@@ -184,7 +197,9 @@ run follows (the id of the job on the CPU after each step); `runSchedule step ar
 the same for the run of a step function. For a run that conserves jobs at every step (every
 job-conserving step function, Round Robin) it is admissible, and the run waits what the schedule
 waits (`ConservesJobsAtEveryStep.runWait_eq_schedWait`, `runWait_eq_schedWait`). The invariant
-behind this is `ConservesJobsAtEveryStep.inSystem_perm` (step-level corollary `inSystem_perm`).
+behind this is `ConservesJobsAtEveryStep.inSystem_perm` (`AperiodicSchedulers/ConservesJobs.lean`;
+step-level corollary `inSystem_perm`), which also shows that the jobs in the system have
+distinct ids (`ConservesJobsAtEveryStep.inSystem_ids_nodup`).
 
 **Optimal.** Weak: waits *no longer than* (`≤`) every competitor in the stated class. The class
 is always stated (non-preemptive state-select policies, admissible schedules, fixed

@@ -134,6 +134,15 @@ theorem unique (h_wf : WellFormedStream arrival_stream) (p1 p2 : AperiodicProces
   subst h_eq
   exact ⟨(h_wf.consistent p1 t1 h1).symm.trans (h_wf.consistent p1 t2 h2), rfl⟩
 
+/-- A job released at time `s` with the id of job `p` of the stream was released at `p`'s
+arrival time: an id names one job, and that job carries its arrival time.  This is how a
+scheduler's provenance invariant (everything it holds was released, by id) bounds a job's
+arrival. -/
+theorem arrival_eq_of_id_eq (h_wf : WellFormedStream arrival_stream) {p q : AperiodicProcess}
+    {a s : ℕ} (hp : p ∈ arrival_stream a) (hq : q ∈ arrival_stream s) (h_id : q.id = p.id) :
+    p.arrival = s :=
+  (h_wf.consistent p a hp).trans (h_wf.unique p q a s hp hq h_id.symm).1
+
 /-- **Building a well-formed stream** from the two halves of `ids_nodup`: an id is never
 announced at two times or as two jobs (`unique`), and no release lists a job twice
 (`nodup`). -/

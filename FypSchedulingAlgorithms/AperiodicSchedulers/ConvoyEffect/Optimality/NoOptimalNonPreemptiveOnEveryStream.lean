@@ -6,6 +6,7 @@ Authors: Choo Kye Yong
 import FypSchedulingAlgorithms.AperiodicSchedulers.ConvoyEffect.Optimality.RunWait
 import FypSchedulingAlgorithms.AperiodicSchedulers.ConvoyEffect.Spec.ConvoyWitnesses
 import FypSchedulingAlgorithms.AperiodicSchedulers.NonPreemptiveLemmas
+import FypSchedulingAlgorithms.AperiodicSchedulers.ConservesJobs
 
 /-!
 # No non-preemptive scheduler waits least on every stream
@@ -73,18 +74,6 @@ open NonPreemptive
 
 /-! ## The class of non-preemptive state-select policies -/
 
-/-- `select` **draws from the ready queue**: every job it picks is waiting in `ready`.
-That stops it from picking a job that is running or completed, or one it made up.  It
-may still return `none` while jobs wait, i.e. idle on purpose.
-
-A `select` with this property, run by `stepNonPreemptiveStateSelect`, is a
-**non-preemptive state-select policy**, the class this file is about.  It sees the
-whole current state (time, ready queue, running and completed jobs), not just the
-ready queue.  That it cannot see future arrivals comes from the type, not from this
-condition: `select` is given only the current state, which holds no future arrivals. -/
-def DrawsFromReadyQueue (select : SchedState → Option AperiodicProcess) : Prop :=
-  ∀ s p, select s = some p → p ∈ s.ready
-
 /-- The run of a non-preemptive state-select policy. -/
 def runStateSelect (select : SchedState → Option AperiodicProcess) :
     (ℕ → List AperiodicProcess) → ℕ → SchedState :=
@@ -98,24 +87,9 @@ theorem runStateSelect_ready (sel : List AperiodicProcess → Option AperiodicPr
   rw [stepNonPreemptive_eq_stateSelect]
   rfl
 
-/-- FCFS, as a state-select policy. -/
-def fcfsStateSelect : SchedState → Option AperiodicProcess := fun s => selectFCFS s.ready
-
 /-- Idle at time 0, then behave like SJF. -/
 def idleThenSJF : SchedState → Option AperiodicProcess :=
   fun s => if s.time = 0 then none else selectSJF s.ready
-
-/-- FCFS only dispatches the head of the ready queue. -/
-theorem fcfsStateSelect_drawsFromReadyQueue : DrawsFromReadyQueue fcfsStateSelect := by
-  intro s p h
-  unfold fcfsStateSelect selectFCFS at h
-  split at h
-  · simp at h
-  · rename_i q qs h_ready
-    simp only [Option.some.injEq] at h
-    subst h
-    rw [h_ready]
-    exact List.mem_cons_self ..
 
 /-- `idleThenSJF` dispatches nothing at time 0 and a waiting job after that. -/
 theorem idleThenSJF_drawsFromReadyQueue : DrawsFromReadyQueue idleThenSJF := by
