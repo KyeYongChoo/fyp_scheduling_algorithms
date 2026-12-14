@@ -31,10 +31,11 @@ work released by time `x_j`, so `x_j < E_j` says that `x_j` is not a drain point
   `λ_0 = 2/v_{p-1} - 1/v_0`,  `λ_l = 1/v_{l-1} - 1/v_l` for `1 ≤ l < p`
 
 (`liuLaylandWeight`).  They are nonnegative (`max ≤ 2 min` for `λ_0`), and they telescope:
-`Σ_l λ_l = 1/v_{p-1}` and `Σ_{l > m} λ_l = 1/v_m - 1/v_{p-1}`.  So the weight of `c_i`
-in `Σ_l λ_l E_{v_l}` is `Σ_l λ_l + Σ_{v_l > x_i} λ_l = 1/x_i`
-(`sum_liuLaylandWeight_mul_demandCoef`), which gives the exact identity
-`Σ_i c_i / x_i = Σ_l λ_l E_{v_l}`.  Since `E_{v_l} > v_l` and some `λ_l > 0`,
+`Σ_l λ_l = 1/v_{p-1}` and `Σ_{l > m} λ_l = 1/v_m - 1/v_{p-1}`.  Write
+`E_w = Σ_i (if x_i < w then 2 else 1) · c_i` (so `E_j` above is `E_{x_j}`).  The weight of
+`c_i` in `Σ_l λ_l E_{v_l}` is `Σ_l λ_l (if x_i < v_l then 2 else 1) = Σ_l λ_l +
+Σ_{v_l > x_i} λ_l = 1/x_i` (`sum_liuLaylandWeight_mul_ite_lt_eq_one_div`), which gives
+the exact identity `Σ_i c_i / x_i = Σ_l λ_l E_{v_l}`.  Since `E_{v_l} > v_l` and some `λ_l > 0`,
 
   `Σ_i c_i / x_i > Σ_l λ_l v_l = (2 v_0 / v_{p-1} - 1) + Σ_{l ≥ 1} (v_l / v_{l-1} - 1)`.
 
@@ -109,10 +110,11 @@ theorem sum_liuLaylandWeight (hp : 0 < p) :
 
 variable {v p}
 
-/-- **The certificate's identity**: for strictly increasing `v`, the weight of a value
-`v_m` in `Σ_l λ_l E_{v_l}` is `1/v_m`. -/
-theorem sum_liuLaylandWeight_mul_demandCoef (hv_lt : ∀ a < p, ∀ b < p, v a < v b ↔ a < b)
-    {m : ℕ} (hm : m < p) :
+/-- **The certificate's identity**: for strictly increasing `v`,
+`Σ_l λ_l · (if v_m < v_l then 2 else 1) = 1/v_m`.  This is the weight of a burst `c_i` with
+`x_i = v_m` in `Σ_l λ_l E_{v_l}`, where `E_w = Σ_i (if x_i < w then 2 else 1) · c_i`. -/
+theorem sum_liuLaylandWeight_mul_ite_lt_eq_one_div
+    (hv_lt : ∀ a < p, ∀ b < p, v a < v b ↔ a < b) {m : ℕ} (hm : m < p) :
     ∑ l ∈ range p, liuLaylandWeight v p l * (if v m < v l then 2 else 1) = 1 / v m := by
   have h_split : ∀ l ∈ range p, liuLaylandWeight v p l * (if v m < v l then 2 else 1) =
       liuLaylandWeight v p l + if m < l then liuLaylandWeight v p l else 0 := by
@@ -146,7 +148,7 @@ theorem liuLaylandWeight_nonneg (hv_pos : ∀ l < p, 0 < v l)
       ((hv_lt (l - 1) (by omega) l hl).mpr (by omega)).le
 
 /-- The ratios `v_{q}/v_0` telescope. -/
-theorem prod_range_div_succ (hv_pos : ∀ l < p, 0 < v l) {q : ℕ} (hq : q < p) :
+theorem prod_range_succ_div_eq_div_zero (hv_pos : ∀ l < p, 0 < v l) {q : ℕ} (hq : q < p) :
     ∏ k ∈ range q, v (k + 1) / v k = v q / v 0 := by
   induction q with
   | zero => simp [(hv_pos 0 hq).ne']
@@ -181,14 +183,12 @@ theorem liuLaylandBound_le_sum_liuLaylandWeight_mul (hv_pos : ∀ l < p, 0 < v l
     · have := (hv_pos l hl').ne'
       have := (hv_pos (l - 1) (by omega)).ne'
       field_simp
-  have h_pad : ∀ l ∈ range n, l ∉ range p → a l - 1 = 0 := by
-    intro l _ hl
-    simp only [mem_range, not_lt] at hl
-    simp [ha_def, show l ≠ 0 by omega, show ¬ l < p by omega]
   have h_pad_prod : ∀ l ∈ range n, l ∉ range p → a l = 1 := by
     intro l _ hl
     simp only [mem_range, not_lt] at hl
     simp [ha_def, show l ≠ 0 by omega, show ¬ l < p by omega]
+  have h_pad : ∀ l ∈ range n, l ∉ range p → a l - 1 = 0 := fun l hl hlp => by
+    rw [h_pad_prod l hl hlp, sub_self]
   have h_sub : range p ⊆ range n := range_subset_range.mpr hn
   -- their product is 2
   have h_prod : ∏ l ∈ range n, a l = 2 := by
@@ -199,7 +199,8 @@ theorem liuLaylandBound_le_sum_liuLaylandWeight_mul (hv_pos : ∀ l < p, 0 < v l
       simp only [mem_range] at hk
       simp only [ha_def, show 0 + 1 + k = k + 1 by omega]
       rw [if_neg (by omega), if_pos (by omega), Nat.add_sub_cancel]
-    rw [prod_congr rfl h_ratios, prod_range_div_succ hv_pos (show p - (0 + 1) < p by omega)]
+    rw [prod_congr rfl h_ratios,
+      prod_range_succ_div_eq_div_zero hv_pos (show p - (0 + 1) < p by omega)]
     simp only [ha_def, if_pos rfl, show p - (0 + 1) = p - 1 by omega]
     have := (hv_pos 0 hp).ne'
     have := (hv_pos (p - 1) (by omega)).ne'
@@ -264,7 +265,7 @@ theorem liuLaylandBound_lt_sum_div_of_forall_lt_demand {ι : Type*} {s : Finset 
     rw [sum_comm]
     refine sum_congr rfl fun i hi => ?_
     obtain ⟨m, hm, hvm⟩ := hv_of i hi
-    have h := sum_liuLaylandWeight_mul_demandCoef hv_lt hm
+    have h := sum_liuLaylandWeight_mul_ite_lt_eq_one_div hv_lt hm
     rw [hvm] at h
     rw [div_eq_mul_one_div, ← h, mul_sum]
     refine sum_congr rfl fun l _ => ?_

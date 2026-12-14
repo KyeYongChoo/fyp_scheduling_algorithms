@@ -48,8 +48,9 @@ two more facts:
 * **R5** (`exists_pre_eq_zero_of_window`): if `u` is a drain point and the synchronous busy
   period from 0 has a drain point `e > 0`, there is a drain point in `(u, u + e]`.  No
   window of length `e` releases more than `[0, e)` (`window_le_window_zero`, from counting
-  multiples of each period, `wsum_le_wsum_zero`), and the backlog falls by exactly one per
-  step while it stays positive (`levelBacklog_add_eq`).
+  multiples of each period, `wsum_le_wsum_zero`), and a window `[u, u + e)` that releases
+  at most `e` gives a drain point in `(u, u + e]` (`exists_pre_eq_zero_of_window_le`): the
+  backlog falls by exactly one per step while it stays positive (`levelBacklog_add_eq`).
 
 For a job of task `k` released at `r`, let `S` be the tasks at least as urgent as `k`
 under `g`, and `m` the least urgent of them under `f`.  Then `S` lies in `m`'s level set
@@ -223,15 +224,17 @@ theorem levelBacklog_add_eq {u k : ℕ} (h : ∀ j < k, 1 ≤ levelBacklog tasks
     rw [h_step, window_succ]
     omega
 
-/-- **R5, the busy-period bound.**  If `u` is a drain point of `S` and `S`'s synchronous
-busy period from 0 has a drain point `e > 0`, then `S` has a drain point in
-`(u, u + e]`. -/
-theorem exists_pre_eq_zero_of_window {u e : ℕ} (hu : pre tasks S u = 0) (he : 0 < e)
-    (h_e : pre tasks S e = 0) :
+/-- **A window that fits gives a drain point.**  If `u` is a drain point of `S` and the
+tasks in `S` release at most `e` units of work in `[u, u + e)`, with `e > 0`, then `S` has
+a drain point in `(u, u + e]`.  Otherwise the backlog stays at least 2 from step `u` to
+step `u + e - 1` while falling by exactly one per step, so after step `u + e - 1` it is
+`window S u e - (e - 1) ≤ 1`. -/
+theorem exists_pre_eq_zero_of_window_le {u e : ℕ} (hu : pre tasks S u = 0) (he : 0 < e)
+    (h : window tasks S u e ≤ e) :
     ∃ e' : ℕ, u < e' ∧ e' ≤ u + e ∧ pre tasks S e' = 0 := by
   by_contra h_none
   push Not at h_none
-  -- no drain point in `(u, u + e]`: the backlog stays positive from `u` to `u + e - 1`
+  -- no drain point in `(u, u + e]`: the backlog stays at least 2 from `u` to `u + e - 1`
   have h_pos : ∀ j < e, 2 ≤ levelBacklog tasks S (u + j) := by
     intro j hj
     have := h_none (u + j + 1) (by omega) (by omega)
@@ -242,10 +245,18 @@ theorem exists_pre_eq_zero_of_window {u e : ℕ} (hu : pre tasks S u = 0) (he : 
     have := h_pos j (by omega)
     omega
   have h_last := h_pos k (by omega)
-  have h_win := window_le_window_zero tasks S u (k + 1)
-  have h_zero := window_le_of_pre_eq_zero tasks S he h_e
-  simp only [Nat.zero_add] at h_zero
+  simp only [Nat.zero_add] at h
   omega
+
+/-- **R5, the busy-period bound.**  If `u` is a drain point of `S` and `S`'s synchronous
+busy period from 0 has a drain point `e > 0`, then `S` has a drain point in
+`(u, u + e]`: the window `[u, u + e)` releases no more than `[0, e)`
+(`window_le_window_zero`), which releases at most `e` (`window_le_of_pre_eq_zero`). -/
+theorem exists_pre_eq_zero_of_window {u e : ℕ} (hu : pre tasks S u = 0) (he : 0 < e)
+    (h_e : pre tasks S e = 0) :
+    ∃ e' : ℕ, u < e' ∧ e' ≤ u + e ∧ pre tasks S e' = 0 :=
+  exists_pre_eq_zero_of_window_le tasks S hu he
+    ((window_le_window_zero tasks S u e).trans (window_le_of_pre_eq_zero tasks S he h_e))
 
 end Window
 
@@ -268,6 +279,16 @@ theorem upClosed_levelSet {tasks : List PeriodicProcess}
   rintro τ hτ τ' hτ' ⟨τ'', hτ'', h_id, h_le⟩ h_f
   obtain rfl := task_eq_of_id_eq h_ids hτ'' hτ h_id
   exact ⟨τ', hτ', rfl, h_le.trans h_f⟩
+
+/-- With distinct ids, a task is in `k`'s level set iff it is at least as urgent as `k`. -/
+theorem levelSet_id_iff_le {tasks : List PeriodicProcess}
+    (h_ids : (tasks.map PeriodicProcess.id).Nodup) {g : PeriodicProcess → ℤ}
+    {k τ : PeriodicProcess} (hτ : τ ∈ tasks) : levelSet tasks g k τ.id ↔ g k ≤ g τ := by
+  constructor
+  · rintro ⟨τ', hτ', h_id, h_le⟩
+    obtain rfl := task_eq_of_id_eq h_ids hτ' hτ h_id
+    exact h_le
+  · exact fun h => ⟨τ, hτ, rfl, h⟩
 
 /-- **R4.**  Let `f` be fixed and strict on the tasks, and let `m` be a task with
 `D_m ≤ T_m` (or `T_m = 0`: a single job).  If `m`'s first job meets its deadline under
