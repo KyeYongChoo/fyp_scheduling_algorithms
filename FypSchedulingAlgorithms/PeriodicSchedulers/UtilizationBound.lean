@@ -13,8 +13,9 @@ Liu and Layland (1973): for `n` synchronous periodic tasks with implicit deadlin
 (`D = T`), if the **utilisation** `U = Σ C_i / T_i` is at most `n (2^{1/n} - 1)`
 (`liuLaylandBound n`), then Rate Monotonic meets every deadline.
 
-**Statement.**  With `D ≤ T` the utilisation form is false (two tasks with `C = 1`,
-`D = 1`, `T = 4` have `U = 1/2` but both need the CPU in the same tick), so the general
+**Statement.**  With `D < T` the utilisation form is false (two tasks with `C = 1`,
+`D = 1`, `T = 4` have `U = 1/2`, within the bound, but both need the CPU in the same tick;
+`UtilizationBoundWitnesses`), so the general
 theorem uses the **density** `Σ C_i / D_i` instead.  Let `g` be a fixed priority whose
 level sets are deadline-closed (a task at least as urgent under `g` has a deadline no
 longer; DM always, RM when `D = T`), task ids distinct, `0 < D ≤ T` for every task.  If
@@ -70,6 +71,7 @@ def scaleExp (L D : ℕ) : ℕ := Nat.log 2 (L / D)
 /-- The **scaled deadline**: `D` doubled as often as it stays at most `L` (for `0 < D ≤ L`). -/
 def scaledDeadline (L D : ℕ) : ℕ := 2 ^ scaleExp L D * D
 
+/-- The scaled deadline of a positive deadline is positive. -/
 theorem scaledDeadline_pos {L D : ℕ} (hD : 0 < D) : 0 < scaledDeadline L D :=
   Nat.mul_pos (Nat.two_pow_pos _) hD
 
@@ -88,9 +90,9 @@ theorem lt_two_mul_scaledDeadline {L D : ℕ} (hD : 0 < D) : L < 2 * scaledDeadl
   have : D * (L / D + 1) ≤ D * 2 ^ (scaleExp L D + 1) := Nat.mul_le_mul_left _ h_log
   unfold scaledDeadline
   rw [pow_succ] at this
-  nlinarith
+  linarith
 
-/-- **Period scaling, one task.**  Let `0 < D ≤ T`, `D ≤ L` and `e ≤ L`.  In `[0, e)` a task
+/-- **Period scaling, one task.**  Let `0 < D ≤ T` and `e ≤ L`.  In `[0, e)` a task
 with period `T`, deadline `D` and burst `C` releases at most
 `(if x < e then 2 else 1) · 2^a C`, where `x = 2^a D` is the scaled deadline. -/
 theorem ceilDiv_mul_burst_le {L D T C e : ℕ} (hD : 0 < D) (hDT : D ≤ T) (he : e ≤ L) :
@@ -104,10 +106,10 @@ theorem ceilDiv_mul_burst_le {L D T C e : ℕ} (hD : 0 < D) (hDT : D ≤ T) (he 
     rw [hm]
     split_ifs with h
     · unfold scaledDeadline at h
-      nlinarith
+      linarith
     · unfold scaledDeadline at h
       push Not at h
-      nlinarith
+      linarith
   have h1 : e ⌈/⌉ T ≤ e ⌈/⌉ D :=
     (ceilDiv_le_iff_le_mul (hD.trans_le hDT)).mpr
       (((ceilDiv_le_iff_le_mul hD).mp le_rfl).trans (Nat.mul_le_mul_right _ hDT))
@@ -146,7 +148,7 @@ theorem exists_timeDemand_dm_le_of_density_le {tasks : List PeriodicProcess}
   push Not at h_none
   -- `S`: the tasks with deadline at most `D_k`, as a finset `s`
   set L := k.deadline
-  set S := tasks.filter fun τ => -(L : ℤ) ≤ -(τ.deadline : ℤ) with hS
+  set S := tasks.filter fun τ => -(L : ℤ) ≤ -(τ.deadline : ℤ)
   have h_nodup : tasks.Nodup := List.Nodup.of_map _ h_ids
   have hS_nodup : S.Nodup := h_nodup.filter _
   set s := S.toFinset
@@ -169,7 +171,7 @@ theorem exists_timeDemand_dm_le_of_density_le {tasks : List PeriodicProcess}
     have h := h_none (x j) (hx_pos j hj) (hx_le j hj)
     rw [List.sum_toFinset _ hS_nodup]
     refine h.trans_le (sum_map_le_sum_map _ fun τ hτ => ?_)
-    obtain ⟨hτ_mem, hτ_L⟩ := hS_mem τ hτ
+    have hτ_mem := (hS_mem τ hτ).1
     exact ceilDiv_mul_burst_le (h_D τ hτ_mem) (h_DT τ hτ_mem) (hx_le j hj)
   -- the arithmetic core, in `ℝ`
   have h_core := liuLaylandBound_lt_sum_div_of_forall_lt_demand (s := s)
@@ -200,6 +202,20 @@ theorem exists_timeDemand_dm_le_of_density_le {tasks : List PeriodicProcess}
       fun τ _ _ => by positivity
   linarith
 
+/-- **The density bound passes the time-demand test.**  Let `g` be a fixed priority whose
+level sets are deadline-closed, task ids distinct and `0 < D ≤ T` for every task.  If the
+density is at most `liuLaylandBound n` (`n` the number of tasks), every task `k` has some
+`e ∈ (0, D_k]` with `timeDemand tasks g k e ≤ e`. -/
+theorem exists_timeDemand_le_of_density_le {g : PeriodicProcess → ℤ}
+    {tasks : List PeriodicProcess} (h_ids : (tasks.map PeriodicProcess.id).Nodup)
+    (h_dc : ∀ τ ∈ tasks, ∀ τ' ∈ tasks, g τ ≤ g τ' → τ'.deadline ≤ τ.deadline)
+    (h_D : ∀ τ ∈ tasks, 0 < τ.deadline) (h_DT : ∀ τ ∈ tasks, τ.deadline ≤ τ.period)
+    (h_density : density tasks ≤ liuLaylandBound tasks.length) :
+    ∀ k ∈ tasks, ∃ e, 0 < e ∧ e ≤ k.deadline ∧ timeDemand tasks g k e ≤ e := by
+  intro k hk
+  obtain ⟨e, he, heD, h_le⟩ := exists_timeDemand_dm_le_of_density_le h_ids h_D h_DT h_density hk
+  exact ⟨e, he, heD, (timeDemand_le_timeDemand_dm h_dc hk e).trans h_le⟩
+
 /-- **The density bound, schedule form.**  Let `g` be a fixed priority whose level sets are
 deadline-closed, task ids distinct and `0 < D ≤ T` for every task.  If the density
 `Σ C / D` is at most `liuLaylandBound n` (`n` the number of tasks), then
@@ -210,11 +226,9 @@ theorem never_late_of_density_le_liuLaylandBound {g : PeriodicProcess → ℤ}
     (h_dc : ∀ τ ∈ tasks, ∀ τ' ∈ tasks, g τ ≤ g τ' → τ'.deadline ≤ τ.deadline)
     (h_D : ∀ τ ∈ tasks, 0 < τ.deadline) (h_DT : ∀ τ ∈ tasks, τ.deadline ≤ τ.period)
     (h_density : density tasks ≤ liuLaylandBound tasks.length)
-    (t : ℕ) : ¬ LateAt tasks (runSchedule (stepPreemptive PeriodicProcess g) tasks) t := by
-  refine never_late_of_timeDemand hg h_ids (fun τ hτ => (h_D τ hτ).trans_le (h_DT τ hτ))
-    (fun k hk => ?_) t
-  obtain ⟨e, he, heD, h_le⟩ := exists_timeDemand_dm_le_of_density_le h_ids h_D h_DT h_density hk
-  exact ⟨e, he, heD, (timeDemand_le_timeDemand_dm h_dc hk e).trans h_le⟩
+    (t : ℕ) : ¬ LateAt tasks (runSchedule (stepPreemptive PeriodicProcess g) tasks) t :=
+  never_late_of_timeDemand hg h_ids (fun τ hτ => (h_D τ hτ).trans_le (h_DT τ hτ))
+    (exists_timeDemand_le_of_density_le h_ids h_dc h_D h_DT h_density) t
 
 /-- **The density bound, on runs.**  Under the hypotheses of
 `never_late_of_density_le_liuLaylandBound`, the run of `stepPreemptive g` lists no missed
@@ -227,10 +241,9 @@ theorem missedDeadlines_eq_nil_of_density_le_liuLaylandBound {g : PeriodicProces
     (h_density : density tasks ≤ liuLaylandBound tasks.length)
     (t : ℕ) :
     PeriodicProcess.missedDeadlines
-      (runSteps (PeriodicProcess.releasesAt tasks) (stepPreemptive PeriodicProcess g) t) = [] := by
-  by_contra h
-  exact never_late_of_density_le_liuLaylandBound hg h_ids h_dc h_D h_DT h_density t
-    ((missedDeadlines_ne_nil_iff_preemptive g h_ids t).mp h)
+      (runSteps (PeriodicProcess.releasesAt tasks) (stepPreemptive PeriodicProcess g) t) = [] :=
+  missedDeadlines_eq_nil_of_timeDemand hg h_ids (fun τ hτ => (h_D τ hτ).trans_le (h_DT τ hτ))
+    (exists_timeDemand_le_of_density_le h_ids h_dc h_D h_DT h_density) t
 
 /-- **The density bound for DM.**  With distinct task ids and `0 < D ≤ T`, if the density
 is at most `liuLaylandBound n`, `stepDM` never misses a deadline.  Ties in the deadlines
