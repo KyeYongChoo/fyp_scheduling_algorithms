@@ -81,8 +81,8 @@ theorem lateAt_one_of_isAdmissible_shortDeadlines {σ : PSchedule}
 
 /-- **With `D < T` the utilisation form of the Liu–Layland bound fails**: a task set with
 distinct ids and `0 < D ≤ T`, whose utilisation is at most `liuLaylandBound n`, on which
-every admissible schedule is late at some time. -/
-theorem exists_utilization_le_liuLaylandBound_and_lateAt_of_isAdmissible :
+every admissible schedule is late at some time, the same time for all of them. -/
+theorem exists_utilization_le_liuLaylandBound_and_everyAdmissibleScheduleLateAtSomeTime :
     ∃ tasks : List PeriodicProcess, (tasks.map PeriodicProcess.id).Nodup ∧
       (∀ τ ∈ tasks, 0 < τ.deadline ∧ τ.deadline ≤ τ.period) ∧
       utilization tasks ≤ liuLaylandBound tasks.length ∧

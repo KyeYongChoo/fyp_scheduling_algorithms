@@ -25,7 +25,7 @@ def singleRecurrent : List PeriodicProcess :=
       burst_exceed_zero := (by omega) }
   ]
 
-/-- Utilization = 1/4 + 2/6 ≈ 0.583, under the 2-task RM bound (2(2^(1/2)−1) ≈ 0.828). -/
+/-- Utilisation = 1/4 + 2/6 ≈ 0.583, under the 2-task RM bound (2(2^(1/2)−1) ≈ 0.828). -/
 def rmsSucceedsEdfSucceeds : List PeriodicProcess :=
   [
     { id := 1, arrival := 0, period := 4, burst := 1, deadline := 4, remaining := 1,
@@ -34,7 +34,7 @@ def rmsSucceedsEdfSucceeds : List PeriodicProcess :=
       burst_exceed_zero := (by omega) }
   ]
 
-/-- Utilization = 2/5 + 4/7 ≈ 0.971, above the 2-task RM bound (2(2^(1/2)−1) ≈ 0.828):
+/-- Utilisation = 2/5 + 4/7 ≈ 0.971, above the 2-task RM bound (2(2^(1/2)−1) ≈ 0.828):
 RMS misses a deadline, EDF does not. -/
 def rmsFailsEdfSucceeds : List PeriodicProcess :=
   [
@@ -44,7 +44,7 @@ def rmsFailsEdfSucceeds : List PeriodicProcess :=
       burst_exceed_zero := (by omega) }
   ]
 
-/-- Utilization = 3/4 + 3/5 = 1.35 > 1, impossible to schedule. -/
+/-- Utilisation = 3/4 + 3/5 = 1.35 > 1, impossible to schedule. -/
 def bothFail : List PeriodicProcess :=
   [
     { id := 1, arrival := 0, period := 4, burst := 3, deadline := 4, remaining := 3,
