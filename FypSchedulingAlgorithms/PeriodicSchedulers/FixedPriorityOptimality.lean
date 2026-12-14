@@ -48,14 +48,17 @@ two more facts:
 * **R5** (`exists_pre_eq_zero_of_window`): if `u` is a drain point and the synchronous busy
   period from 0 has a drain point `e > 0`, there is a drain point in `(u, u + e]`.  No
   window of length `e` releases more than `[0, e)` (`window_le_window_zero`, from counting
-  multiples of each period, `wsum_le_wsum_zero`), and the backlog falls by exactly one per
-  step while it stays positive (`levelBacklog_add_eq`).
+  multiples of each period, `wsum_le_wsum_zero`), and a window `[u, u + e)` that releases
+  at most `e` gives a drain point in `(u, u + e]` (`exists_pre_eq_zero_of_window_le`): the
+  backlog falls by exactly one per step while it stays positive (`levelBacklog_add_eq`).
 
 For a job of task `k` released at `r`, let `S` be the tasks at least as urgent as `k`
 under `g`, and `m` the least urgent of them under `f`.  Then `S` lies in `m`'s level set
 under `f` and `D_m ≤ D_k`, so R4 and R2 give a drain point of `S` in `(0, D_k]`.  From the
 last drain point of `S` at or before `r`, R5 gives one in `(r, r + D_k]`, and R3 says the
-job is finished by then.
+job is finished by then.  That second half, from a drain point of every level set in
+`(0, D_k]` to never being late, holds for any fixed `g`, ties allowed and with no `D ≤ T`
+(`never_late_of_drainPoints`); the time-demand test of `TimeDemand` uses it too.
 
 This route uses no swap argument and no general critical-instant theorem: the synchronous
 busy period from 0 dominates every other busy period (R5).
@@ -221,15 +224,17 @@ theorem levelBacklog_add_eq {u k : ℕ} (h : ∀ j < k, 1 ≤ levelBacklog tasks
     rw [h_step, window_succ]
     omega
 
-/-- **R5, the busy-period bound.**  If `u` is a drain point of `S` and `S`'s synchronous
-busy period from 0 has a drain point `e > 0`, then `S` has a drain point in
-`(u, u + e]`. -/
-theorem exists_pre_eq_zero_of_window {u e : ℕ} (hu : pre tasks S u = 0) (he : 0 < e)
-    (h_e : pre tasks S e = 0) :
+/-- **A window that fits gives a drain point.**  If `u` is a drain point of `S` and the
+tasks in `S` release at most `e` units of work in `[u, u + e)`, with `e > 0`, then `S` has
+a drain point in `(u, u + e]`.  Otherwise the backlog stays at least 2 from step `u` to
+step `u + e - 1` while falling by exactly one per step, so after step `u + e - 1` it is
+`window S u e - (e - 1) ≤ 1`. -/
+theorem exists_pre_eq_zero_of_window_le {u e : ℕ} (hu : pre tasks S u = 0) (he : 0 < e)
+    (h : window tasks S u e ≤ e) :
     ∃ e' : ℕ, u < e' ∧ e' ≤ u + e ∧ pre tasks S e' = 0 := by
   by_contra h_none
   push Not at h_none
-  -- no drain point in `(u, u + e]`: the backlog stays positive from `u` to `u + e - 1`
+  -- no drain point in `(u, u + e]`: the backlog stays at least 2 from `u` to `u + e - 1`
   have h_pos : ∀ j < e, 2 ≤ levelBacklog tasks S (u + j) := by
     intro j hj
     have := h_none (u + j + 1) (by omega) (by omega)
@@ -240,10 +245,18 @@ theorem exists_pre_eq_zero_of_window {u e : ℕ} (hu : pre tasks S u = 0) (he : 
     have := h_pos j (by omega)
     omega
   have h_last := h_pos k (by omega)
-  have h_win := window_le_window_zero tasks S u (k + 1)
-  have h_zero := window_le_of_pre_eq_zero tasks S he h_e
-  simp only [Nat.zero_add] at h_zero
+  simp only [Nat.zero_add] at h
   omega
+
+/-- **R5, the busy-period bound.**  If `u` is a drain point of `S` and `S`'s synchronous
+busy period from 0 has a drain point `e > 0`, then `S` has a drain point in
+`(u, u + e]`: the window `[u, u + e)` releases no more than `[0, e)`
+(`window_le_window_zero`), which releases at most `e` (`window_le_of_pre_eq_zero`). -/
+theorem exists_pre_eq_zero_of_window {u e : ℕ} (hu : pre tasks S u = 0) (he : 0 < e)
+    (h_e : pre tasks S e = 0) :
+    ∃ e' : ℕ, u < e' ∧ e' ≤ u + e ∧ pre tasks S e' = 0 :=
+  exists_pre_eq_zero_of_window_le tasks S hu he
+    ((window_le_window_zero tasks S u e).trans (window_le_of_pre_eq_zero tasks S he h_e))
 
 end Window
 
@@ -266,6 +279,16 @@ theorem upClosed_levelSet {tasks : List PeriodicProcess}
   rintro τ hτ τ' hτ' ⟨τ'', hτ'', h_id, h_le⟩ h_f
   obtain rfl := task_eq_of_id_eq h_ids hτ'' hτ h_id
   exact ⟨τ', hτ', rfl, h_le.trans h_f⟩
+
+/-- With distinct ids, a task is in `k`'s level set iff it is at least as urgent as `k`. -/
+theorem levelSet_id_iff_le {tasks : List PeriodicProcess}
+    (h_ids : (tasks.map PeriodicProcess.id).Nodup) {g : PeriodicProcess → ℤ}
+    {k τ : PeriodicProcess} (hτ : τ ∈ tasks) : levelSet tasks g k τ.id ↔ g k ≤ g τ := by
+  constructor
+  · rintro ⟨τ', hτ', h_id, h_le⟩
+    obtain rfl := task_eq_of_id_eq h_ids hτ' hτ h_id
+    exact h_le
+  · exact fun h => ⟨τ, hτ, rfl, h⟩
 
 /-- **R4.**  Let `f` be fixed and strict on the tasks, and let `m` be a task with
 `D_m ≤ T_m` (or `T_m = 0`: a single job).  If `m`'s first job meets its deadline under
@@ -343,6 +366,37 @@ theorem exists_drainPoint_of_firstJob {f : PeriodicProcess → ℤ} (hf : FixedP
 
 /-! ## The main theorem -/
 
+/-- **Drain points suffice.**  Let `g` be a fixed priority.  If, for every task `k`, the
+level set of `k` under `g` has a drain point in `(0, D_k]`, then `stepPreemptive g` is
+never late.  For a job of `k` released at `r`: from the last drain point `u ≤ r` of the
+level set, R5 gives one in `(r, r + D_k]`, and R3 says the job is finished by then.  Ties
+are allowed, and no `D ≤ T`. -/
+theorem never_late_of_drainPoints {g : PeriodicProcess → ℤ} (hg : FixedPriority g)
+    {tasks : List PeriodicProcess} (h_ids : (tasks.map PeriodicProcess.id).Nodup)
+    (h_drain : ∀ k ∈ tasks,
+      ∃ e, 0 < e ∧ e ≤ k.deadline ∧ pre tasks (levelSet tasks g k) e = 0)
+    (t : ℕ) : ¬ LateAt tasks (runSchedule (stepPreemptive PeriodicProcess g) tasks) t := by
+  rintro ⟨p, hp, hpd⟩
+  have hp' := mem_unfinished.mp hp
+  obtain ⟨r, -, hp_rel⟩ := mem_jobsBy.mp hp'.1
+  obtain ⟨k, hk, -, rfl⟩ := mem_releasesAt.mp hp_rel
+  -- `S`, the level set of `k`, has a drain point `e1 ∈ (0, D_k]`
+  obtain ⟨e1, he1_pos, he1_le, hS_e1⟩ := h_drain k hk
+  -- `u`: the last drain point of `S` at or before the release `r`
+  have hu : pre tasks (levelSet tasks g k)
+      (Nat.findGreatest (fun e => pre tasks (levelSet tasks g k) e = 0) r) = 0 :=
+    Nat.findGreatest_spec (P := fun e => pre tasks (levelSet tasks g k) e = 0) (Nat.zero_le r)
+      (pre_zero tasks _)
+  have hu_le := Nat.findGreatest_le (P := fun e => pre tasks (levelSet tasks g k) e = 0) r
+  -- R5: a drain point `e ∈ (u, u + e1]`, so `e ∈ (r, r + D_k]`
+  obtain ⟨e, hue, he_le, he⟩ := exists_pre_eq_zero_of_window tasks _ hu he1_pos hS_e1
+  have hre : r < e := by
+    by_contra h
+    exact Nat.findGreatest_is_greatest hue (by omega) he
+  -- R3: the job meets its deadline
+  exact not_mem_unfinished_of_drainPoint hg h_ids (upClosed_levelSet h_ids g k) hp'.1
+    ⟨k, hk, rfl, le_rfl⟩ he hre (by simp only [absDeadline]; omega) hpd hp
+
 /-- **The main theorem, schedule form.**  Let `f` and `g` be fixed priorities, `f` strict
 on the tasks, `g`'s level sets deadline-closed (a task at least as urgent under `g` has a
 deadline no longer), and `D ≤ T` for every task with a positive period.  If every task's
@@ -358,10 +412,7 @@ theorem never_late_of_firstJobs {f g : PeriodicProcess → ℤ} (hf : FixedPrior
       MeetsDeadline (runSchedule (stepPreemptive PeriodicProcess f) tasks) (firstJob m))
     (t : ℕ) : ¬ LateAt tasks (runSchedule (stepPreemptive PeriodicProcess g) tasks) t := by
   classical
-  rintro ⟨p, hp, hpd⟩
-  have hp' := mem_unfinished.mp hp
-  obtain ⟨r, -, hp_rel⟩ := mem_jobsBy.mp hp'.1
-  obtain ⟨k, hk, -, rfl⟩ := mem_releasesAt.mp hp_rel
+  refine never_late_of_drainPoints hg h_ids (fun k hk => ?_) t
   -- `S`: the tasks at least as urgent as `k` under `g`; `m`: its least urgent under `f`
   have hk_mem : k ∈ tasks.filter fun τ => g k ≤ g τ := List.mem_filter.mpr ⟨hk, by simp⟩
   obtain ⟨m, hm_mem, hm_min⟩ := exists_min_image_of_ne_nil _ f (List.ne_nil_of_mem hk_mem)
@@ -374,22 +425,8 @@ theorem never_late_of_firstJobs {f g : PeriodicProcess → ℤ} (hf : FixedPrior
   -- R4 and R2: `S` has a drain point `e1 ∈ (0, D_m]`
   obtain ⟨e1, he1_pos, he1_le, he1⟩ :=
     exists_drainPoint_of_firstJob hf h_ids h_strict hm (h_DT m hm) (h_first m hm)
-  have hS_e1 : pre tasks (levelSet tasks g k) e1 = 0 :=
-    Nat.eq_zero_of_le_zero ((pre_mono h_sub e1).trans he1.le)
-  -- `u`: the last drain point of `S` at or before the release `r`
-  have hu : pre tasks (levelSet tasks g k)
-      (Nat.findGreatest (fun e => pre tasks (levelSet tasks g k) e = 0) r) = 0 :=
-    Nat.findGreatest_spec (P := fun e => pre tasks (levelSet tasks g k) e = 0) (Nat.zero_le r)
-      (pre_zero tasks _)
-  have hu_le := Nat.findGreatest_le (P := fun e => pre tasks (levelSet tasks g k) e = 0) r
-  -- R5: a drain point `e ∈ (u, u + e1]`, so `e ∈ (r, r + D_k]`
-  obtain ⟨e, hue, he_le, he⟩ := exists_pre_eq_zero_of_window tasks _ hu he1_pos hS_e1
-  have hre : r < e := by
-    by_contra h
-    exact Nat.findGreatest_is_greatest hue (by omega) he
-  -- R3: the job meets its deadline
-  exact not_mem_unfinished_of_drainPoint hg h_ids (upClosed_levelSet h_ids g k) hp'.1
-    ⟨k, hk, rfl, le_rfl⟩ he hre (by simp only [absDeadline]; omega) hpd hp
+  exact ⟨e1, he1_pos, he1_le.trans h_Dm,
+    Nat.eq_zero_of_le_zero ((pre_mono h_sub e1).trans he1.le)⟩
 
 /-- **The main theorem, on runs, from first jobs.**  Under the hypotheses of
 `never_late_of_firstJobs`, the run of `stepPreemptive g` lists no missed deadline at any
