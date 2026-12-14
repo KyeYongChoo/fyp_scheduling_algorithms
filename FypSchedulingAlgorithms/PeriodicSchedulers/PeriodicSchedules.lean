@@ -87,7 +87,10 @@ def jobsBy (tasks : List PeriodicProcess) (t : ℕ) : List PeriodicProcess :=
 with that time. -/
 theorem mem_releasesAt {tasks : List PeriodicProcess} {t : ℕ} {p : PeriodicProcess} :
     p ∈ PeriodicProcess.releasesAt tasks t ↔
-      ∃ τ ∈ tasks, t % τ.period = 0 ∧ { τ with arrival := t, remaining := τ.burst } = p := by
+      ∃ τ ∈ tasks, t % τ.period = 0 ∧ { τ with arrival := t, remaining := τ.burst } = p
+      -- important thing to compare is id, but at dispatch the arrival and remaining might be
+      -- changed so those need to be changed
+    := by
   simp [PeriodicProcess.releasesAt, and_assoc]
 
 /-- A job released at time `t` carries `t` as its release time. -/
