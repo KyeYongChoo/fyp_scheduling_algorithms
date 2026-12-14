@@ -12,7 +12,7 @@ Dertouzos (1974): if any schedule meets every deadline, so does Earliest Deadlin
 Here: on every periodic task set with distinct task ids, if the run of `stepEDF` lists a
 missed deadline after step `t`, then every admissible schedule (`PeriodicSchedules`) is
 late at `t` (`edf_optimal`).  So if some admissible schedule is never late, EDF never
-misses a deadline (`edf_never_late`, `edf_never_late_of_exists`).  The competing schedule
+misses a deadline (`edf_never_late`).  The competing schedule
 may be anything admissible: preemptive or not, idling or not, clairvoyant or not, with
 fixed or dynamic priorities.
 
@@ -200,15 +200,5 @@ theorem edf_never_late {tasks : List PeriodicProcess}
       [] := by
   by_contra h
   exact h_never t (edf_optimal h_ids h_adm t h)
-
-/-- **Feasible task sets are EDF-schedulable**: if any admissible schedule meets every
-deadline, `stepEDF` lists no missed deadline at any step. -/
-theorem edf_never_late_of_exists {tasks : List PeriodicProcess}
-    (h_ids : (tasks.map PeriodicProcess.id).Nodup)
-    (h : ∃ σ, IsAdmissible tasks σ ∧ ∀ t, ¬ LateAt tasks σ t) (t : ℕ) :
-    PeriodicProcess.missedDeadlines (runSteps (PeriodicProcess.releasesAt tasks) stepEDF t) =
-      [] := by
-  obtain ⟨σ, h_adm, h_never⟩ := h
-  exact edf_never_late h_ids h_adm h_never t
 
 end Periodic
