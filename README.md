@@ -1,6 +1,6 @@
 # fyp_scheduling_algorithms
 
-A formalisation of many theorems about Uniprocessor scheduling, including classical results about Starvation, Convoy Effect, Response Time, Earliest Deadline First optimality, and Deadline Monotonic optimality.
+A formalisation of many theorems about Uniprocessor scheduling, including classical results about Starvation, Convoy Effect, Response Time, Earliest Deadline First optimality, Deadline Monotonic optimality, and the Liu–Layland utilisation bound.
 
 New to the proofs? [GLOSSARY.md](GLOSSARY.md) explains the terms they use (steps and the "state after step `t`" numbering, horizons, admissible schedules, the five waiting measures, the periodic miss rule, …) and points to the Lean definition of each.
 
@@ -22,6 +22,7 @@ Paths are under `FypSchedulingAlgorithms/`. The folders `ConvoyEffect/` and `Res
 | 10 | `PeriodicSchedulers/EDFOptimality.lean` | EDF optimality. |
 | 11 | `PeriodicSchedulers/FixedPriorityBacklog.lean`, then `FixedPriorityOptimality.lean` | DM and RM optimality among fixed-priority assignments. |
 | 12 | `PeriodicSchedulers/Hyperperiod.lean`, then `PeriodicWitnesses.lean` | EDF vs. RMS on concrete task sets. |
+| 13 | `PeriodicSchedulers/TimeDemand.lean`, `LiuLaylandArithmetic.lean`, `UtilizationBound.lean`, then `UtilizationBoundWitnesses.lean` | The time-demand test, the Liu–Layland utilisation bound and its density form, and witnesses for both. |
 | — | `ListLemmas`, `ProcessSimpLemmas`, `SchedStateSimpLemmas`, `RunStepsLemmas`, `PreemptiveRuns`, `AperiodicSchedulers/NonPreemptiveLemmas`, `AperiodicSchedulers/PreemptiveLemmas` | Supporting lemmas; read them when a proof needs them. |
 | — | `SampleSchedules.lean`, `SampleSchedulesGen.lean` | Sample workloads and the CSV traces (see the last section). |
 
@@ -69,7 +70,7 @@ Proved on batches. With a positive quantum, RR first dispatches job `i` of a bat
 
 ### 4. Periodic scheduling: EDF, DM and RM
 
-All periodic results use the miss rule of the CSVs below: a job released at `r` with relative deadline `D` gets the `D` ticks of steps `r+1 … r+D`, and is late iff it is still unfinished after step `r + D` (`PeriodicProcess.missedDeadlines`). This is the textbook discrete model shifted by one tick of dispatch latency, with no context-switch cost. At a glance: EDF is optimal, Deadline Monotonic and Rate Monotonic are optimal among fixed-priority assignments with distinct priorities per task, and EDF dominates every preemptive priority scheduler, strictly on `SampleTaskSets.rmsFailsEdfSucceeds`.
+All periodic results use the miss rule of the CSVs below: a job released at `r` with relative deadline `D` gets the `D` ticks of steps `r+1 … r+D`, and is late iff it is still unfinished after step `r + D` (`PeriodicProcess.missedDeadlines`). This is the textbook discrete model shifted by one tick of dispatch latency, with no context-switch cost. At a glance: EDF is optimal, Deadline Monotonic and Rate Monotonic are optimal among fixed-priority assignments with distinct priorities per task, and EDF dominates every preemptive priority scheduler, strictly on `SampleTaskSets.rmsFailsEdfSucceeds`. With `D = T`, Rate Monotonic meets every deadline when the utilisation is at most `n (2^{1/n} − 1)` (Liu–Layland), and with `D ≤ T`, Deadline Monotonic does when the density is; the time-demand test is sufficient for any fixed priority and exact for distinct priorities per task with `D ≤ T`.
 
 #### EDF is optimal: if any schedule meets all deadlines, EDF does
 
@@ -86,6 +87,22 @@ For synchronous tasks with constrained deadlines (`D ≤ T`), if some fixed-prio
 Proved: `Periodic.fixedPriority_optimal` (`PeriodicSchedulers/FixedPriorityOptimality.lean`; Leung and Whitehead 1982). Let `f` and `g` be fixed priorities (`Periodic.FixedPriority`: a job's priority is its task's), `f` strict on the tasks (distinct priorities per task), `g`'s level sets deadline-closed, and `D ≤ T` for every task with a positive period (a task with period 0 releases one job). If the run of `stepPreemptive f` never lists a missed deadline, neither does the run of `stepPreemptive g`. Corollaries: `Periodic.dm_optimal` for `stepDM`, and `Periodic.rm_optimal` for `stepRMS` when `D = T` (Liu and Layland 1973). First-job tests: with distinct task ids and distinct relative deadlines, and `D ≤ T` for every task with a positive period (resp. distinct task ids, distinct periods and `D = T`), `stepDM` (resp. `stepRMS`) never misses a deadline iff every task's first job meets its deadline (`Periodic.dm_firstJob_test`, `Periodic.rm_firstJob_test`); for example RMS never misses on `rmsSucceedsEdfSucceeds` (`Periodic.rms_never_misses_rmsSucceeds`). The proof goes through the level backlog of a set of tasks (`PeriodicSchedulers/FixedPriorityBacklog.lean`) and a busy-period bound: the synchronous busy period from time 0 dominates every other; there is no swap argument and no general critical-instant theorem.
 
 Scope: `stepPreemptive` breaks priority ties dynamically (the running job keeps the CPU, the queue is FIFO), so a priority function with ties is not a classical fixed-priority assignment and can do better. On `rmsFailsEdfSucceeds` both strict orders miss a deadline while the constant priority never does (`Periodic.tied_priority_never_misses_rmsFails`); hence the "distinct priorities per task" in the comparison class, and the distinct-deadline / distinct-period hypotheses of the first-job tests.
+
+#### The time-demand test
+
+The time demand of task `k` at time `e` under a fixed priority `g` is the work released in `[0, e)` by the tasks at least as urgent as `k`, `Σ ⌈e / T_τ⌉ · C_τ` (`Periodic.timeDemand`).
+
+Proved: `Periodic.never_late_of_timeDemand` (`PeriodicSchedulers/TimeDemand.lean`; Lehoczky, Sha and Ding 1989). With distinct task ids and positive periods, if every task `k` has some `e ∈ (0, D_k]` at which its time demand is at most `e`, then `stepPreemptive g` is never late (on runs: `Periodic.missedDeadlines_eq_nil_of_timeDemand`). Ties in `g` are allowed and `D ≤ T` is not needed. For `g` strict on the tasks and `D ≤ T` the test is exact (`Periodic.timeDemand_test`). Like DM/RM optimality, the proof goes through the level backlog: a window `[0, e)` that releases at most `e` units of work gives a drain point in `(0, e]`, and a drain point of every level set in `(0, D_k]` means never late (`Periodic.never_late_of_drainPoints`).
+
+#### The Liu–Layland utilisation bound
+
+For `n` synchronous tasks with `D = T`, Rate Monotonic meets every deadline when the utilisation `Σ C / T` is at most `n (2^{1/n} − 1)` (Liu and Layland 1973): 1 for one task, `2 (√2 − 1) ≈ 0.83` for two, decreasing towards `ln 2 ≈ 0.69`.
+
+Proved: `Periodic.rm_missedDeadlines_eq_nil_of_utilization_le_liuLaylandBound` (`PeriodicSchedulers/UtilizationBound.lean`). With distinct task ids, positive periods and `D = T`, if `Periodic.utilization tasks ≤ Periodic.liuLaylandBound tasks.length`, the run of `stepRMS` never lists a missed deadline. With `D = T`, RM and DM give the same priorities. Ties in the periods are allowed.
+
+With `D < T` the utilisation form fails, for every scheduler: two tasks with `C = 1`, `D = 1`, `T = 4` (`SampleTaskSets.shortDeadlinesLowUtilization`) have utilisation `1/2`, under the bound, but both first jobs need the same tick, so `stepDM` and `stepEDF` miss a deadline and every admissible schedule is late at time 1 (`Periodic.exists_utilization_le_liuLaylandBound_and_everyAdmissibleScheduleLateAtSomeTime`, `PeriodicSchedulers/UtilizationBoundWitnesses.lean`). The correct generalisation replaces utilisation by **density** `Σ C / D`: with distinct task ids and `0 < D ≤ T`, density at most `n (2^{1/n} − 1)` means DM never misses (`Periodic.dm_missedDeadlines_eq_nil_of_density_le_liuLaylandBound`), and so does any fixed priority whose level sets are deadline-closed, ties allowed (`Periodic.missedDeadlines_eq_nil_of_density_le_liuLaylandBound`). The witness has density 2, above the bound. The bound is sufficient, not necessary: with harmonic periods 2 and 4 and utilisation 1 (`SampleTaskSets.harmonicFullUtilization`), RMS never misses (`Periodic.rms_never_misses_harmonic`).
+
+The proof uses no extremal "fully utilising task set" argument (Liu and Layland's original proof had gaps, filled by Devillers and Goossens 2000). Instead: by the time-demand test it suffices that the tasks with deadline at most `D_k` have, for each `k`, some `e ∈ (0, D_k]` with demand at most `e`. If not, scale each deadline by a power of 2 into `(D_k / 2, D_k]`, scaling its burst with it (`Periodic.scaledDeadline`); the demand at every scaled deadline then exceeds it. An explicit LP dual certificate turns these inequalities into the identity `Σ C / D = Σ_l λ_l · demand_l` over the tasks with deadline at most `D_k`, with `λ ≥ 0`. So the density of those tasks exceeds `Σ (r_l − 1)`, where the `r_l` are the ratios of consecutive distinct scaled deadlines together with `2 · min / max` of the scaled deadlines: positive numbers with product 2. AM–GM bounds that sum below by `n (2^{1/n} − 1)`, and the full density is at least the density of those tasks (`Periodic.liuLaylandBound_lt_sum_div_of_forall_lt_demand`, `PeriodicSchedulers/LiuLaylandArithmetic.lean`, pure real arithmetic).
 
 ## Generating the sample schedules
 

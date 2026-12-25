@@ -302,6 +302,26 @@ is the backlog of jobs released before `e`. `e` is a **drain point** when `pre S
 **busy period** runs between drain points. The *synchronous* one, from time 0, is the longest
 (`exists_pre_eq_zero_of_window`).
 
+**Time demand, time-demand test.** `timeDemand tasks g k e`
+(`PeriodicSchedulers/TimeDemand.lean`): the work released in `[0, e)` by the tasks at least as
+urgent as `k` under `g`, `Σ ⌈e / T⌉ · C` (`e ⌈/⌉ T` is Mathlib's ceiling division). The
+*time-demand test* asks that every task `k` have some `e ∈ (0, D_k]` with demand at most `e`. It
+is sufficient for any fixed priority (`never_late_of_timeDemand`), and exact for strict ones with
+`D ≤ T` (`timeDemand_test`).
+
+**Utilisation, density.** `utilization tasks = Σ C / T` and `density tasks = Σ C / D`, as reals
+(`PeriodicSchedulers/UtilizationBound.lean`). They agree when `D = T`
+(`density_eq_utilization`). The code spells it *utilization*; the prose says *utilisation*.
+
+**Liu–Layland bound.** `liuLaylandBound n = n (2^{1/n} − 1)`
+(`PeriodicSchedulers/LiuLaylandArithmetic.lean`): 1 for one task, `2 (√2 − 1)` for two,
+decreasing towards `ln 2`. Utilisation at most the bound with `D = T` means RM never misses;
+density at most the bound with `D ≤ T` means DM never misses (`UtilizationBound.lean`).
+
+**Scaled deadline.** `scaledDeadline L D = 2^a · D` with `a` the largest exponent keeping it at
+most `L` (for `0 < D ≤ L`), so `L < 2 · scaledDeadline L D`. The Liu–Layland proof scales each
+deadline into `(D_k / 2, D_k]` this way, and the burst with it.
+
 **Hyperperiod.** A common multiple `H` of all periods. Releases repeat every `H` steps, so a run
 that ends its first `H` steps with nothing in the system repeats. Then a finite check (by
 `decide`) proves "never misses" for all time (`missedDeadlines_eq_nil_of_hyperperiod`,
