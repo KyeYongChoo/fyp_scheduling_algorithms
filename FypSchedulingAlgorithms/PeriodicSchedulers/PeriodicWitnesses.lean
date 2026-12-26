@@ -3,8 +3,8 @@ Copyright (c) 2026 Choo Kye Yong. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Choo Kye Yong
 -/
-import FypSchedulingAlgorithms.PeriodicSchedulers.EDFOptimality
-import FypSchedulingAlgorithms.PeriodicSchedulers.FixedPriorityOptimality
+import FypSchedulingAlgorithms.PeriodicSchedulers.EDFOptimality.EDFOptimality
+import FypSchedulingAlgorithms.PeriodicSchedulers.DMRMOptimality.FixedPriorityOptimality
 import FypSchedulingAlgorithms.PeriodicSchedulers.Hyperperiod
 import FypSchedulingAlgorithms.PeriodicSchedulers.SampleTaskSets
 
