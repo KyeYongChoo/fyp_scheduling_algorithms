@@ -22,7 +22,8 @@ import FypSchedulingAlgorithms.PeriodicSchedulers.SampleTaskSets
 * **The bound is sufficient, not necessary**: on `SampleTaskSets.harmonicFullUtilization`
   (periods 2 and 4, `D = T`, utilisation 1) the utilisation exceeds `liuLaylandBound 2`
   (`liuLaylandBound_lt_utilization_harmonic`), yet `stepRMS` never misses a deadline
-  (`rms_never_misses_harmonic`, by the first-job test).
+  (`rms_never_misses_harmonic`, by the first-job test).  Other task sets of utilisation just
+  above the bound do fail, so it cannot be raised (`UtilizationBoundTight`).
 -/
 
 namespace Periodic

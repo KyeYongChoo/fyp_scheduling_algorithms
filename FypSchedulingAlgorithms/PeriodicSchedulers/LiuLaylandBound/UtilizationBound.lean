@@ -24,7 +24,8 @@ the density is at most `liuLaylandBound n` (`n` the number of tasks), then
 `missedDeadlines_eq_nil_of_density_le_liuLaylandBound`).  Ties are allowed.  Corollaries:
 `stepDM` under the density bound (`dm_missedDeadlines_eq_nil_of_density_le_liuLaylandBound`)
 and the Liu–Layland theorem, `stepRMS` under the utilisation bound with `D = T`
-(`rm_missedDeadlines_eq_nil_of_utilization_le_liuLaylandBound`).
+(`rm_missedDeadlines_eq_nil_of_utilization_le_liuLaylandBound`).  No larger bound in `n` alone
+works (`UtilizationBoundTight`).  For `stepEDF` the bound is 1 (`EDFUtilizationBound`).
 
 **How.**  By the time-demand test (`never_late_of_timeDemand`), it suffices that every
 task `k` has some `e ∈ (0, D_k]` with `timeDemand tasks g k e ≤ e`.  Deadline closure puts
