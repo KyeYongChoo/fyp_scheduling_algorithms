@@ -336,7 +336,7 @@ EDF never misses iff the utilisation is at most 1
 **Tight.** The Liu–Layland bound is *tight*: no larger bound in `n` alone works
 (`PeriodicSchedulers/LiuLaylandBound/UtilizationBoundTight.lean`).
 `RMSMeetsEveryDeadlineOnEveryTaskSetUpToUtilization n B` says that RMS never misses on any set of
-`n` tasks with `D = T` and utilisation at most `B`. Its negation is
+`n` tasks with distinct ids, positive periods, `D = T` and utilisation at most `B`. Its negation is
 `RMSMissesOnSomeTaskSetUpToUtilization n B`
 (`not_rmsMeetsEveryDeadlineOnEveryTaskSetUpToUtilization_iff`). For `n > 0` the first holds iff
 `B ≤ liuLaylandBound n`. A *tight* bound need not be *necessary*: a single task set above it can

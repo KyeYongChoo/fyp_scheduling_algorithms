@@ -37,7 +37,8 @@ gap to the next period, and the last exceeds `2 v_0 - v_{n-1}` when `2 v_0 < v_n
 are the bursts of Xu and Zhan's `S₄`, and the demand argument below is that of their Lemma 3.
 They also ask for period ratios below 2, which is not needed here.  They use rational bursts
 and periods, and AM–GM with no explicit family; the periods close to a geometric progression
-and the limit are added here, modelled on Liu and Layland's eq. (6), `g_j = 2^{(m-j)/m} - 1`.
+and the limit are added here, modelled on Liu and Layland's eq. (6), which amounts to
+`T_m / T_j = 2^{(m-j)/m}`.
 
 * **RMS misses if `2 v_0 < v_n`** (`rms_misses_consecutiveGapTasks_atSomeStep`).  Take a
   time `e` in `(0, v_{n-1}]` and the least `m` with `e ≤ v_m`.  By `e` every task has
