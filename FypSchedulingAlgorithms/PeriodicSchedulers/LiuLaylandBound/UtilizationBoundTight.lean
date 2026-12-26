@@ -9,27 +9,35 @@ import Mathlib.Analysis.SpecificLimits.Basic
 /-!
 # The Liu–Layland utilisation bound is tight
 
-Liu and Layland (1973): no utilisation bound for Rate Monotonic that depends only on the
-number of tasks `n` is larger than `liuLaylandBound n = n (2^{1/n} - 1)`.
+No utilisation bound for Rate Monotonic that depends only on the number of tasks `n` is
+larger than `liuLaylandBound n = n (2^{1/n} - 1)`.  Xu and Zhan, *Rate monotonic scheduling
+re-analysed* (Inf. Process. Lett. 110, 2010, 226–231), state this in Theorems 3 and 5.  It is
+implicit in Liu and Layland (1973), whose Theorem 5 gives the bound as the least utilisation
+of a task set that fully utilises the processor.
 
 **Statement.**  Take `n > 0` tasks with distinct ids, positive periods and `D = T`.
 
 * For every `B` above `liuLaylandBound n` there is such a task set with utilisation below
   `B` on which `stepRMS` misses a deadline at some step
   (`exists_utilization_lt_and_rms_misses_atSomeStep`).
-* So `stepRMS` never misses a deadline on every such task set with utilisation at most `B`
-  (`RMSNeverMissesOnEveryTaskSetUpToUtilization n B`) iff `B ≤ liuLaylandBound n`
-  (`rmsNeverMissesOnEveryTaskSetUpToUtilization_iff_le_liuLaylandBound`), and
+* So `stepRMS` meets every deadline on every such task set with utilisation at most `B`
+  (`RMSMeetsEveryDeadlineOnEveryTaskSetUpToUtilization n B`) iff `B ≤ liuLaylandBound n`
+  (`rmsMeetsEveryDeadlineOnEveryTaskSetUpToUtilization_iff_le_liuLaylandBound`), and
   `liuLaylandBound n` is the greatest `B` with that property
   (`isGreatest_liuLaylandBound`).
+* The negation, `RMSMissesOnSomeTaskSetUpToUtilization n B`, holds iff
+  `liuLaylandBound n < B` (`rmsMissesOnSomeTaskSetUpToUtilization_iff_liuLaylandBound_lt`).
 
 This is about bounds in `n` alone.  A task set above the bound can still succeed under RMS
 (`rms_never_misses_harmonic`, `UtilizationBoundWitnesses`).
 
-**How.**  The task sets follow Xu and Zhan, *Rate monotonic scheduling re-analysed* (Inf.
-Process. Lett. 110, 2010, 226–231), changed to have bursts in `ℕ`.  They come from a strictly
-increasing `v : ℕ → ℕ`: task `l < n` has period `v l` and burst `v (l + 1) - v l`
-(`consecutiveGapTasks`).
+**How.**  The task sets come from a strictly increasing `v : ℕ → ℕ`: task `l < n` has period
+`v l` and burst `v (l + 1) - v l` (`consecutiveGapTasks`).  So each burst but the last is the
+gap to the next period, and the last exceeds `2 v_0 - v_{n-1}` when `2 v_0 < v_n`.  These
+are the bursts of Xu and Zhan's `S₄`, and the demand argument below is that of their Lemma 3.
+They also ask for period ratios below 2, which is not needed here.  They use rational bursts
+and periods, and AM–GM with no explicit family; the periods close to a geometric progression
+and the limit are added here, modelled on Liu and Layland's eq. (6), `g_j = 2^{(m-j)/m} - 1`.
 
 * **RMS misses if `2 v_0 < v_n`** (`rms_misses_consecutiveGapTasks_atSomeStep`).  Take a
   time `e` in `(0, v_{n-1}]` and the least `m` with `e ≤ v_m`.  By `e` every task has
@@ -231,9 +239,10 @@ theorem tendsto_utilization_nearGeometricTasks {r : ℝ} (hr : 1 ≤ r) (n : ℕ
 
 /-! ## The bound is tight -/
 
-/-- **The Liu–Layland bound is tight** (Liu and Layland 1973).  For `n > 0` and every `B`
-above `liuLaylandBound n`, there are `n` tasks with distinct ids, positive periods and
-`D = T`, of utilisation below `B`, on which `stepRMS` misses a deadline at some step. -/
+/-- **The Liu–Layland bound is tight** (Xu and Zhan 2010, Theorems 3 and 5; implicit in Liu
+and Layland 1973).  For `n > 0` and every `B` above `liuLaylandBound n`, there are `n` tasks
+with distinct ids, positive periods and `D = T`, of utilisation below `B`, on which `stepRMS`
+misses a deadline at some step. -/
 theorem exists_utilization_lt_and_rms_misses_atSomeStep {n : ℕ} (hn : 0 < n) {B : ℝ}
     (hB : liuLaylandBound n < B) :
     ∃ tasks : List PeriodicProcess, tasks.length = n ∧
@@ -258,19 +267,39 @@ theorem exists_utilization_lt_and_rms_misses_atSomeStep {n : ℕ} (hn : 0 < n) {
 
 /-- `B` is a **utilisation bound for RMS on `n` tasks**: on every set of `n` tasks with
 distinct ids, positive periods, `D = T` and utilisation at most `B`, `stepRMS` misses no
-deadline at any step. -/
-def RMSNeverMissesOnEveryTaskSetUpToUtilization (n : ℕ) (B : ℝ) : Prop :=
+deadline at any step.  With no tasks there is no deadline to miss, so every `B` is a bound for
+`n = 0`; this is why the theorems below need `0 < n`. -/
+def RMSMeetsEveryDeadlineOnEveryTaskSetUpToUtilization (n : ℕ) (B : ℝ) : Prop :=
   ∀ tasks : List PeriodicProcess, tasks.length = n →
     (tasks.map PeriodicProcess.id).Nodup → (∀ τ ∈ tasks, 0 < τ.period) →
     (∀ τ ∈ tasks, τ.deadline = τ.period) → utilization tasks ≤ B →
     ∀ t, PeriodicProcess.missedDeadlines
       (runSteps (PeriodicProcess.releasesAt tasks) stepRMS t) = []
 
+/-- `B` is **not** a utilisation bound for RMS on `n` tasks: on some set of `n` tasks with
+distinct ids, positive periods, `D = T` and utilisation at most `B`, `stepRMS` misses a
+deadline at some step. -/
+def RMSMissesOnSomeTaskSetUpToUtilization (n : ℕ) (B : ℝ) : Prop :=
+  ∃ tasks : List PeriodicProcess, tasks.length = n ∧
+    (tasks.map PeriodicProcess.id).Nodup ∧ (∀ τ ∈ tasks, 0 < τ.period) ∧
+    (∀ τ ∈ tasks, τ.deadline = τ.period) ∧ utilization tasks ≤ B ∧
+    ∃ t, PeriodicProcess.missedDeadlines
+      (runSteps (PeriodicProcess.releasesAt tasks) stepRMS t) ≠ []
+
+/-- Not meeting every deadline on every task set up to utilisation `B` is missing one on some
+such task set. -/
+theorem not_rmsMeetsEveryDeadlineOnEveryTaskSetUpToUtilization_iff {n : ℕ} {B : ℝ} :
+    ¬ RMSMeetsEveryDeadlineOnEveryTaskSetUpToUtilization n B ↔
+      RMSMissesOnSomeTaskSetUpToUtilization n B := by
+  unfold RMSMeetsEveryDeadlineOnEveryTaskSetUpToUtilization RMSMissesOnSomeTaskSetUpToUtilization
+  push Not
+  rfl
+
 /-- **The utilisation bounds for RMS are the numbers up to the Liu–Layland bound**, for
 `n > 0` tasks. -/
-theorem rmsNeverMissesOnEveryTaskSetUpToUtilization_iff_le_liuLaylandBound {n : ℕ}
+theorem rmsMeetsEveryDeadlineOnEveryTaskSetUpToUtilization_iff_le_liuLaylandBound {n : ℕ}
     (hn : 0 < n) {B : ℝ} :
-    RMSNeverMissesOnEveryTaskSetUpToUtilization n B ↔ B ≤ liuLaylandBound n := by
+    RMSMeetsEveryDeadlineOnEveryTaskSetUpToUtilization n B ↔ B ≤ liuLaylandBound n := by
   constructor
   · intro h
     by_contra hB
@@ -281,10 +310,18 @@ theorem rmsNeverMissesOnEveryTaskSetUpToUtilization_iff_le_liuLaylandBound {n : 
     exact rm_missedDeadlines_eq_nil_of_utilization_le_liuLaylandBound h_ids h_T h_DT
       (h_util.trans hB)
 
+/-- **RMS misses a deadline on some set of `n > 0` tasks of utilisation at most `B` iff `B` is
+above the Liu–Layland bound.** -/
+theorem rmsMissesOnSomeTaskSetUpToUtilization_iff_liuLaylandBound_lt {n : ℕ} (hn : 0 < n)
+    {B : ℝ} : RMSMissesOnSomeTaskSetUpToUtilization n B ↔ liuLaylandBound n < B := by
+  rw [← not_rmsMeetsEveryDeadlineOnEveryTaskSetUpToUtilization_iff,
+    rmsMeetsEveryDeadlineOnEveryTaskSetUpToUtilization_iff_le_liuLaylandBound hn, not_le]
+
 /-- **`liuLaylandBound n` is the greatest utilisation bound for RMS on `n > 0` tasks.** -/
 theorem isGreatest_liuLaylandBound {n : ℕ} (hn : 0 < n) :
-    IsGreatest {B : ℝ | RMSNeverMissesOnEveryTaskSetUpToUtilization n B} (liuLaylandBound n) :=
-  ⟨(rmsNeverMissesOnEveryTaskSetUpToUtilization_iff_le_liuLaylandBound hn).mpr le_rfl,
-    fun _ hB => (rmsNeverMissesOnEveryTaskSetUpToUtilization_iff_le_liuLaylandBound hn).mp hB⟩
+    IsGreatest {B : ℝ | RMSMeetsEveryDeadlineOnEveryTaskSetUpToUtilization n B}
+      (liuLaylandBound n) := by
+  have h_iff := @rmsMeetsEveryDeadlineOnEveryTaskSetUpToUtilization_iff_le_liuLaylandBound n hn
+  exact ⟨h_iff.mpr le_rfl, fun _ hB => h_iff.mp hB⟩
 
 end Periodic
