@@ -104,11 +104,7 @@ theorem exists_edf_workDue_add_le_windowDue {tasks : List PeriodicProcess}
   have h_adm : IsAdmissible tasks (runSchedule stepEDF tasks) :=
     runSchedule_stepPreemptive_isAdmissible _ h_ids
   induction t with
-  | zero =>
-    refine ⟨0, 0, rfl, ?_⟩
-    have h0 : workDue tasks (runSchedule stepEDF tasks) 0 d = workReleased tasks 0 d :=
-      workOf_zero
-    simp [windowDue, h0]
+  | zero => exact ⟨0, 0, rfl, by simp [windowDue, workDue_zero_eq_workReleased]⟩
   | succ t ih =>
     obtain ⟨s, k, rfl, h_le⟩ := ih
     have h_tick := edf_workAfter_le h_ids (s + k) d
@@ -196,9 +192,7 @@ theorem windowDue_le_workDue_add {tasks : List PeriodicProcess}
     (h_adm : IsAdmissible tasks σ) (t d : ℕ) :
     windowDue tasks 0 (t + 1) d ≤ workDue tasks σ t d + t := by
   induction t with
-  | zero =>
-    have h0 : workDue tasks σ 0 d = workReleased tasks 0 d := workOf_zero
-    simp [windowDue, h0]
+  | zero => simp [windowDue, workDue_zero_eq_workReleased]
   | succ t ih =>
     have h_tick := workDue_sub_one_le h_ids σ t d
     rw [windowDue_succ, workDue_succ h_adm, Nat.zero_add]

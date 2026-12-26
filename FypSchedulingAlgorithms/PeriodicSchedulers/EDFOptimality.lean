@@ -80,10 +80,15 @@ theorem lateAt_iff_workDue_pos {tasks : List PeriodicProcess} {σ : PSchedule} {
     LateAt tasks σ t ↔ 0 < workDue tasks σ t t :=
   workDue_pos_iff.symm
 
+/-- Before any tick, the work due is the work released at time 0. -/
+theorem workDue_zero_eq_workReleased (tasks : List PeriodicProcess) (σ : PSchedule) (d : ℕ) :
+    workDue tasks σ 0 d = workReleased tasks 0 d :=
+  workOf_zero
+
 /-- Before any tick, every schedule owes the same work. -/
 theorem workDue_zero (tasks : List PeriodicProcess) (σ σ' : PSchedule) (d : ℕ) :
-    workDue tasks σ 0 d = workDue tasks σ' 0 d :=
-  workOf_zero.trans workOf_zero.symm
+    workDue tasks σ 0 d = workDue tasks σ' 0 d := by
+  simp only [workDue_zero_eq_workReleased]
 
 /-- **One step of work due**: the tick, then the releases, fresh. -/
 theorem workDue_succ {tasks : List PeriodicProcess} {σ : PSchedule}
