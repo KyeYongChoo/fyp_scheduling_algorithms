@@ -300,7 +300,19 @@ urgent under `g` never has a longer deadline (DM always; RM when `D = T`).
 tasks in `S`, less one per step down to 0. This is pure arithmetic, with no schedule. `pre S e`
 is the backlog of jobs released before `e`. `e` is a **drain point** when `pre S e = 0`. A
 **busy period** runs between drain points. The *synchronous* one, from time 0, is the longest
-(`exists_pre_eq_zero_of_window`).
+(`exists_pre_eq_zero_of_window`). This is for fixed priorities.
+
+**Busy period for a deadline (EDF).** EDF has no level sets, so its busy period is per absolute
+deadline `d`: a stretch of steps in which EDF spends every tick on a job with deadline at most `d`
+(`exists_edf_workDue_add_le_windowDue`,
+`PeriodicSchedulers/EDFOptimality/EDFUtilizationBound.lean`).
+
+**Released work in a window.** The work released at the times `a, …, a + n - 1`: by the tasks in
+`S`, `window tasks S a n`
+(`PeriodicSchedulers/DMRMOptimality/FixedPriorityOptimality.lean`); by the jobs with absolute
+deadline at most `d`, `windowDue tasks a n d`
+(`PeriodicSchedulers/EDFOptimality/EDFUtilizationBound.lean`). Both split into one sum per task
+(`window_eq`, `windowDue_eq`).
 
 **Time demand, time-demand test.** `timeDemand tasks g k e`
 (`PeriodicSchedulers/LiuLaylandBound/TimeDemand.lean`): the work released in `[0, e)` by the
@@ -317,7 +329,18 @@ exact for strict ones with `D ≤ T` (`timeDemand_test`).
 (`PeriodicSchedulers/LiuLaylandBound/LiuLaylandArithmetic.lean`): 1 for one task,
 `2 (√2 − 1)` for two, decreasing towards `ln 2`. Utilisation at most the bound with `D = T`
 means RM never misses; density at most the bound with `D ≤ T` means DM never misses
-(`UtilizationBound.lean`).
+(`UtilizationBound.lean`). For EDF the bound is 1 for every `n`, and with `D = T` it is exact:
+EDF never misses iff the utilisation is at most 1
+(`edf_missedDeadlines_eq_nil_atEveryStep_iff_utilization_le_one`).
+
+**Tight.** The Liu–Layland bound is *tight*: no larger bound in `n` alone works
+(`PeriodicSchedulers/LiuLaylandBound/UtilizationBoundTight.lean`).
+`RMSMeetsEveryDeadlineOnEveryTaskSetUpToUtilization n B` says that RMS never misses on any set of
+`n` tasks with `D = T` and utilisation at most `B`. Its negation is
+`RMSMissesOnSomeTaskSetUpToUtilization n B`
+(`not_rmsMeetsEveryDeadlineOnEveryTaskSetUpToUtilization_iff`). For `n > 0` the first holds iff
+`B ≤ liuLaylandBound n`. A *tight* bound need not be *necessary*: a single task set above it can
+still succeed (`rms_never_misses_harmonic`).
 
 **Scaled deadline.** `scaledDeadline L D = 2^a · D` with `a` the largest exponent keeping it at
 most `L` (for `0 < D ≤ L`), so `L < 2 · scaledDeadline L D`. The Liu–Layland proof scales each
