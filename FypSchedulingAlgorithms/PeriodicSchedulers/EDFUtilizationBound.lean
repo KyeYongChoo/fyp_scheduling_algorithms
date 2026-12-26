@@ -27,7 +27,7 @@ implicit deadlines (`D = T`), Earliest Deadline First meets every deadline exact
 * **Together**, for `D = T` and positive periods: `stepEDF` misses at no step iff `U ≤ 1`
   (`edf_missedDeadlines_eq_nil_atEveryStep_iff_utilization_le_one`), and some admissible
   schedule is late at no time iff `U ≤ 1`
-  (`exists_isAdmissible_not_lateAt_atEveryTime_iff_utilization_le_one`).
+  (`exists_isAdmissible_lateAtNoTime_iff_utilization_le_one`).
 
 **How.**  Fix a time `d` and look only at the jobs with absolute deadline at most `d`.  Let
 `windowDue tasks a n d` be the work they release at the times `a, …, a + n - 1`.  A job
@@ -268,7 +268,7 @@ theorem edf_missedDeadlines_eq_nil_atEveryStep_iff_utilization_le_one
 /-- **A task set can be scheduled iff its utilisation is at most 1.**  With distinct task
 ids, implicit deadlines (`D = T`) and positive periods, some admissible schedule is late at
 no time iff `Σ C / T ≤ 1`.  EDF's schedule is then one. -/
-theorem exists_isAdmissible_not_lateAt_atEveryTime_iff_utilization_le_one
+theorem exists_isAdmissible_lateAtNoTime_iff_utilization_le_one
     {tasks : List PeriodicProcess} (h_ids : (tasks.map PeriodicProcess.id).Nodup)
     (h_T : ∀ τ ∈ tasks, 0 < τ.period) (h_DT : ∀ τ ∈ tasks, τ.deadline = τ.period) :
     (∃ σ, IsAdmissible tasks σ ∧ ∀ t, ¬ LateAt tasks σ t) ↔ utilization tasks ≤ 1 := by
